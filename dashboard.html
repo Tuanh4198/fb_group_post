@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <title>FB Group Poster – Bảng điều khiển</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" href="icons/icon32.png">
+  <link rel="stylesheet" href="dashboard.css">
+</head>
+<body>
+  <!-- Bộ biểu tượng SVG dùng chung (không tải ngoài) -->
+  <svg class="sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-doc" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.3-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.8c1.9.7 3.1 2.4 3.5 5.2"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M21 3 10.5 13.5"/><path d="M21 3l-6.5 18-4-7.5L3 9.5z"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.8 4.9L18.7 9.7l-4.9 1.8L12 16.4l-1.8-4.9L5.3 9.7l4.9-1.8z"/><path d="M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></symbol>
+    <symbol id="i-box" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M10 13h4"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></symbol>
+    <symbol id="i-skip" viewBox="0 0 24 24"><path d="M5 5l10 7-10 7zM19 5v14"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="5.5" y="5.5" width="13" height="13" rx="2"/></symbol>
+    <symbol id="i-ext" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></symbol>
+    <symbol id="i-broom" viewBox="0 0 24 24"><path d="M4 20h16M7 20l1-6h8l1 6M12 14V3"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 15V4M7 9l5-5 5 5M5 20h14"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3.5 2.5 20h19z"/><path d="M12 10v4.5M12 17.3v.2"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
+    <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="M20.5 16l-5-5-9 8.5"/></symbol>
+    <symbol id="i-forward" viewBox="0 0 24 24"><path d="M4 6l7 6-7 6zM13 6l7 6-7 6z"/></symbol>
+    <symbol id="i-reset" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4.5h4.5"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  </svg>
+
+  <aside class="sidebar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 32 32"><rect x="5" y="7" width="14" height="4" rx="2"/><rect x="9" y="14" width="18" height="4" rx="2"/><rect x="5" y="21" width="11" height="4" rx="2"/></svg>
+      </span>
+      <div>
+        <div class="brand-name">FB Group Poster</div>
+        <div class="brand-sub">Đăng tin tuyển dụng vào nhóm</div>
+      </div>
+    </div>
+    <nav id="nav" aria-label="Mục chính">
+      <button data-tab="templates" class="active"><svg class="i" aria-hidden="true"><use href="#i-doc"/></svg><span>Bài viết mẫu</span></button>
+      <button data-tab="groups"><svg class="i" aria-hidden="true"><use href="#i-users"/></svg><span>Danh sách nhóm</span></button>
+      <button data-tab="campaign"><svg class="i" aria-hidden="true"><use href="#i-send"/></svg><span>Chiến dịch đăng</span> <span id="navRunBadge" class="nav-badge hidden" title="Đang chạy">●</span></button>
+      <button data-tab="history"><svg class="i" aria-hidden="true"><use href="#i-clock"/></svg><span>Lịch sử</span></button>
+      <div class="nav-sep" role="presentation"></div>
+      <button data-tab="ai"><svg class="i" aria-hidden="true"><use href="#i-spark"/></svg><span>Cài đặt AI</span></button>
+      <button data-tab="backup"><svg class="i" aria-hidden="true"><use href="#i-box"/></svg><span>Sao lưu</span></button>
+    </nav>
+    <div class="sidebar-foot">
+      <div id="todayCount" class="today"></div>
+      <div class="foot-note">Chỉ dùng trên tài khoản của bạn. Tôn trọng nội quy nhóm.</div>
+    </div>
+  </aside>
+
+  <main>
+    <!-- =========================== BÀI VIẾT MẪU =========================== -->
+    <section id="tab-templates" class="tab active">
+      <header class="page-head">
+        <div class="page-title">
+          <h1>Bài viết mẫu</h1>
+          <p class="page-sub">Soạn tin tuyển dụng một lần. Spintax hoặc AI giúp mỗi nhóm nhận một bản khác nhau.</p>
+        </div>
+        <button id="tplNew" class="btn primary"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>Tạo bài mẫu</button>
+      </header>
+      <div class="two-col">
+        <div class="card list-card">
+          <div id="tplList" class="item-list"></div>
+        </div>
+        <div class="card editor-card" id="tplEditor">
+          <div id="tplEmpty" class="empty">Chọn một bài mẫu bên trái hoặc bấm <b>+ Tạo bài mẫu</b>.</div>
+          <form id="tplForm" class="hidden" autocomplete="off">
+            <label>Tên bài mẫu
+              <input id="tplName" type="text" maxlength="120" placeholder="VD: Tuyển sale BĐS Hà Nội">
+            </label>
+            <label>Nội dung
+              <textarea id="tplContent" rows="12" placeholder="{Chào cả nhà|Xin chào mọi người|Hello cả nhóm} 👋&#10;Công ty {đang tuyển|cần tuyển gấp} 10 chuyên viên kinh doanh BĐS..."></textarea>
+            </label>
+            <div class="hint">
+              Spintax: <code>{lựa chọn 1|lựa chọn 2|lựa chọn 3}</code>, hỗ trợ lồng nhau <code>{a|{b|c}}</code>.
+              Mỗi nhóm sẽ nhận một biến thể khác nhau. <span id="tplStats" class="muted"></span>
+            </div>
+            <div class="row gap">
+              <button type="button" id="tplPreviewBtn" class="btn">🎲 Xem thử biến thể</button>
+            </div>
+            <pre id="tplPreview" class="preview hidden"></pre>
+
+            <div class="section-block">
+              <div class="row gap wrap">
+                <button type="button" id="aiOpenBtn" class="btn ai-btn">✨ AI tạo biến thể</button>
+                <span id="aiSavedInfo" class="muted small"></span>
+              </div>
+              <div id="aiPanel" class="ai-panel hidden">
+                <div class="grid-3">
+                  <label>Số lượng
+                    <input id="aiCount" type="number" min="3" max="10" step="1" value="5">
+                  </label>
+                  <label>Giọng văn
+                    <select id="aiTone">
+                      <option value="pro">Chuyên nghiệp</option>
+                      <option value="friendly">Thân thiện</option>
+                      <option value="short">Ngắn gọn</option>
+                      <option value="urgent">Gấp - tuyển gấp</option>
+                    </select>
+                  </label>
+                  <label>Yêu cầu thêm <span class="muted small">(không bắt buộc)</span>
+                    <input id="aiExtra" type="text" maxlength="300" placeholder="VD: nhấn mạnh có đào tạo cho người mới">
+                  </label>
+                </div>
+                <div class="row gap wrap">
+                  <button type="button" id="aiGenBtn" class="btn primary">✨ Tạo biến thể</button>
+                  <button type="button" id="aiSaveBtn" class="btn">💾 Lưu các biến thể</button>
+                  <button type="button" id="aiClearBtn" class="btn ghost">Xoá tất cả</button>
+                  <span id="aiGenStatus" class="muted small"></span>
+                </div>
+                <div class="hint">AI giữ nguyên lương, SĐT, email, link, địa chỉ… và tự kiểm tra (fact-guard). Biến thể thiếu thông tin sẽ được đánh dấu đỏ – hãy sửa hoặc xoá trước khi lưu. Nếu bài có spintax, AI dùng bản gốc (lựa chọn đầu tiên của mỗi cụm).</div>
+                <div id="aiVariants" class="ai-variants"></div>
+              </div>
+            </div>
+
+            <div class="section-block">
+              <div class="field-title">Ảnh đính kèm <span class="muted small">(lưu trong IndexedDB)</span></div>
+              <div id="tplImages" class="thumbs"></div>
+              <div id="tplPasteZone" class="paste-zone" tabindex="0">📋 Bấm vào đây rồi <b>Ctrl+V</b> để dán ảnh, hoặc kéo-thả ảnh vào</div>
+              <div class="row gap wrap">
+                <label class="btn file-btn">🖼 Thêm ảnh
+                  <input id="tplImageInput" type="file" accept="image/*" multiple hidden>
+                </label>
+                <button type="button" id="tplPasteBtn" class="btn">📋 Dán ảnh</button>
+              </div>
+            </div>
+
+            <div class="row gap end form-actions">
+              <button type="button" id="tplCancel" class="btn ghost">Hủy</button>
+              <button type="submit" class="btn primary">💾 Lưu bài mẫu</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================== DANH SÁCH NHÓM =========================== -->
+    <section id="tab-groups" class="tab">
+      <header class="page-head">
+        <div class="page-title">
+          <h1>Danh sách nhóm</h1>
+          <p class="page-sub">Gom các nhóm Facebook theo khu vực hoặc chủ đề để chọn nhanh khi đăng.</p>
+        </div>
+        <button id="glNew" class="btn primary"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>Tạo danh sách</button>
+      </header>
+      <div class="two-col">
+        <div class="card list-card">
+          <div id="glList" class="item-list"></div>
+        </div>
+        <div class="card editor-card">
+          <div id="glEmpty" class="empty">Chọn một danh sách bên trái hoặc bấm <b>+ Tạo danh sách</b>.</div>
+          <form id="glForm" class="hidden" autocomplete="off">
+            <label>Tên danh sách
+              <input id="glName" type="text" maxlength="120" placeholder="VD: Nhóm BĐS HN">
+            </label>
+            <div class="field-title">Nhóm trong danh sách</div>
+            <div id="glTable" class="gl-manager"></div>
+            <label>Dán nhiều nhóm <span class="muted small">(mỗi dòng 1 link hoặc ID nhóm, ghi chú sau dấu <code>|</code> – nhóm trùng tự bỏ qua)</span>
+              <textarea id="glRaw" rows="5" class="mono" placeholder="https://www.facebook.com/groups/123456789012345/ | Nhóm BĐS Cầu Giấy&#10;987654321098765 | Nhóm việc làm HN&#10;facebook.com/groups/muabannhadat/&#10;# dòng bắt đầu bằng # sẽ bị bỏ qua"></textarea>
+            </label>
+            <div id="glParse" class="hint"></div>
+            <div class="row gap end form-actions">
+              <button type="button" id="glCancel" class="btn ghost">Hủy</button>
+              <button type="submit" class="btn primary">💾 Lưu danh sách</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================== CHIẾN DỊCH =========================== -->
+    <section id="tab-campaign" class="tab">
+      <header class="page-head">
+        <div class="page-title">
+          <h1>Chiến dịch đăng</h1>
+          <p class="page-sub">Làm theo 4 bước thiết lập, bấm <b>Bắt đầu đăng</b> rồi theo dõi ở khung Tiến trình.</p>
+        </div>
+      </header>
+
+      <div class="warn-box" role="note">
+        <svg class="i warn-ico" aria-hidden="true"><use href="#i-alert"/></svg>
+        <div>
+          <b>Cảnh báo chống spam:</b> Facebook giới hạn số bài đăng vào nhóm trong thời gian ngắn.
+          Nên đăng <b>tối đa 15–25 nhóm/lượt</b>, khoảng cách <b>≥ 60 giây</b>, dùng spintax để nội dung khác nhau,
+          và không lặp lại cùng một đường link liên tục. Vượt giới hạn có thể bị <b>chặn tính năng</b> hoặc khoá tài khoản.
+        </div>
+      </div>
+
+      <div class="two-col campaign-grid">
+        <div class="card setup-card" id="campaignSetup">
+          <h2 class="card-title">Thiết lập lượt đăng</h2>
+          <div id="cpContinueBox" class="continue-box hidden">
+            <div class="continue-text"><b id="cpContinueCount"></b><span id="cpContinueSub"></span></div>
+            <button id="cpContinue" class="btn primary big hidden"><svg class="i" aria-hidden="true"><use href="#i-forward"/></svg>Đăng tiếp phần còn lại</button>
+          </div>
+          <div class="step">
+            <div class="step-head"><span class="step-no">1</span><span class="step-name">Chọn bài viết</span></div>
+            <div class="option-list">
+              <label class="radio"><input type="radio" name="cpPostKind" value="template" checked> <span><b>Bài viết mẫu</b> – chọn từ thư viện bài mẫu.</span></label>
+              <label class="radio"><input type="radio" name="cpPostKind" value="daily"> <span><b>Bài theo ngày</b> – soạn bài riêng cho từng ngày ngay tại đây (không lưu vào thư viện, tự xoá sau 30 ngày).</span></label>
+            </div>
+            <label id="cpTemplateWrap">Bài viết mẫu
+              <select id="cpTemplate"></select>
+            </label>
+            <div id="dpBox" class="daily-box hidden">
+              <div class="dp-head">
+                <div class="seg" role="group" aria-label="Chọn nhanh ngày">
+                  <button type="button" id="dpToday" class="seg-btn" aria-pressed="true">Hôm nay</button>
+                  <button type="button" id="dpTomorrow" class="seg-btn" aria-pressed="false">Ngày mai</button>
+                </div>
+                <label class="date-field"><span class="sr-only">Ngày đăng</span>
+                  <input id="dpDate" type="date">
+                </label>
+              </div>
+              <div class="dp-meta">
+                <span id="dpSaved" class="dp-saved"></span>
+                <div id="dpDays" class="dp-days"></div>
+              </div>
+              <label>Nội dung bài <span class="muted small">(hỗ trợ spintax {a|b})</span>
+                <textarea id="dpContent" rows="8" placeholder="Nội dung bài đăng cho ngày này…"></textarea>
+              </label>
+              <div class="field-title">Ảnh <span class="muted small">(dán Ctrl+V, kéo-thả hoặc chọn file)</span></div>
+              <div id="dpImages" class="thumbs"></div>
+              <div id="dpPasteZone" class="paste-zone" tabindex="0">📋 Bấm vào đây rồi <b>Ctrl+V</b> để dán ảnh, hoặc kéo-thả ảnh vào</div>
+              <div class="toolbar toolbar--plain">
+                <label class="btn file-btn small"><svg class="i" aria-hidden="true"><use href="#i-image"/></svg>Thêm ảnh
+                  <input id="dpImageInput" type="file" accept="image/*" multiple hidden>
+                </label>
+                <button type="button" id="dpAiBtn" class="btn small ai-btn"><svg class="i" aria-hidden="true"><use href="#i-spark"/></svg>AI tạo biến thể</button>
+                <span class="toolbar-spacer"></span>
+                <button type="button" id="dpClear" class="btn small ghost danger"><svg class="i" aria-hidden="true"><use href="#i-trash"/></svg>Xoá bài ngày này</button>
+              </div>
+              <div id="dpAiStatus" class="muted small dp-ai-status"></div>
+              <div id="dpVariants" class="hint"></div>
+            </div>
+          </div>
+
+          <div class="step">
+            <div class="step-head"><span class="step-no">2</span><span class="step-name">Chọn nhóm</span></div>
+            <div class="field-title">Danh sách nhóm</div>
+            <div id="cpLists" class="check-list"></div>
+
+            <details id="cpGroupsBox" class="groups-box">
+              <summary>Chọn từng nhóm <span id="cpGroupCount" class="pill"></span></summary>
+              <div class="toolbar toolbar--plain small-row">
+                <button type="button" class="btn small" id="cpSelAll">Chọn tất cả</button>
+                <button type="button" class="btn small ghost" id="cpSelNone">Bỏ chọn tất cả</button>
+              </div>
+              <div id="cpGroups" class="check-list groups-scroll"></div>
+            </details>
+
+            <div class="grid-2 align-end">
+              <label>Giới hạn tối đa N nhóm/lượt
+                <input id="cpMax" type="number" min="1" max="200" step="1" value="20">
+              </label>
+              <label class="check inline-check"><input id="cpShuffle" type="checkbox" checked><span>Trộn thứ tự nhóm</span></label>
+            </div>
+            <div id="cpMaxWarn" class="warn-inline hidden"></div>
+            <div class="subpanel cycle-panel">
+              <label class="check"><input id="cpOnlyRemaining" type="checkbox" checked><span>Chỉ đăng nhóm chưa đăng trong chu kỳ</span></label>
+              <div class="cycle-row">
+                <label class="field-inline"><span class="sr-only">Chu kỳ</span>
+                  <select id="cpCycleMode" aria-label="Chu kỳ">
+                    <option value="day">Mỗi ngày đăng lại từ đầu</option>
+                    <option value="all">Đến khi đăng hết danh sách</option>
+                  </select>
+                </label>
+                <button type="button" id="cpCycleReset" class="btn ghost small" title="Coi tất cả nhóm là chưa đăng"><svg class="i" aria-hidden="true"><use href="#i-reset"/></svg>Bắt đầu lại</button>
+              </div>
+              <div id="cpRemaining" class="cycle-info"></div>
+            </div>
+          </div>
+
+          <div class="step">
+            <div class="step-head"><span class="step-no">3</span><span class="step-name">Nguồn nội dung</span></div>
+            <div class="option-list">
+              <label class="radio"><input type="radio" name="cpSource" value="spintax" checked> <span><b>Bài gốc (spintax)</b> – giải spintax ngẫu nhiên cho từng nhóm.</span></label>
+              <label class="radio"><input type="radio" name="cpSource" value="variants"> <span><b>Biến thể đã lưu (xoay vòng)</b> – chia đều các biến thể AI đã lưu cho các nhóm. <span id="cpVariantCount" class="pill"></span></span></label>
+              <label class="radio"><input type="radio" name="cpSource" value="ai"> <span><b>AI tạo theo số nhóm</b> – tạo trước 1 bài riêng cho mỗi nhóm (gộp ít lần gọi Gemini), duyệt rồi mới đăng.</span></label>
+            </div>
+            <div id="cpAiBox" class="ai-panel hidden">
+              <div class="grid-2">
+                <label>Giọng văn
+                  <select id="cpAiTone">
+                    <option value="pro">Chuyên nghiệp</option>
+                    <option value="friendly">Thân thiện</option>
+                    <option value="short">Ngắn gọn</option>
+                    <option value="urgent">Gấp - tuyển gấp</option>
+                  </select>
+                </label>
+                <label>Số bài mỗi lần gọi
+                  <input id="cpAiChunk" type="number" min="5" max="15" step="1" value="10">
+                </label>
+              </div>
+              <label>Yêu cầu thêm <span class="muted small">(không bắt buộc)</span>
+                <input id="cpAiExtra" type="text" maxlength="300" placeholder="VD: nhấn mạnh có đào tạo cho người mới">
+              </label>
+              <label class="check"><input id="cpAiPool" type="checkbox" checked><span>Dùng kho biến thể trước, thiếu thì AI tạo thêm</span></label>
+              <div id="cpAiEstimate" class="hint"></div>
+              <button type="button" id="cpAiGen" class="btn primary">✨ Tạo bài cho các nhóm</button>
+              <div id="cpAiStatus" class="hint ai-status"></div>
+            </div>
+          </div>
+
+          <div class="step">
+            <div class="step-head"><span class="step-no">4</span><span class="step-name">Cách đăng</span></div>
+            <div class="option-list">
+              <label class="radio"><input type="radio" name="cpMode" value="auto" checked> <span><b>Tự động bấm Đăng</b> – điền nội dung, ảnh rồi tự bấm Đăng.</span></label>
+              <label class="radio"><input type="radio" name="cpMode" value="semi"> <span><b>Bán tự động</b> – điền sẵn, bạn kiểm tra rồi tự bấm Đăng (chờ tối đa 5 phút/nhóm).</span></label>
+            </div>
+            <div class="grid-2">
+              <label>Chờ tối thiểu (giây)
+                <input id="cpDelayMin" type="number" min="5" step="1" value="60">
+              </label>
+              <label>Chờ tối đa (giây)
+                <input id="cpDelayMax" type="number" min="5" step="1" value="150">
+              </label>
+            </div>
+          </div>
+
+          <div id="cpBgNote" class="run-note setup-note">💡 Bài được đăng trong <b>một cửa sổ Chrome riêng</b> – bạn vẫn có thể dùng các tab/ứng dụng khác. Đừng <b>đóng</b> hoặc <b>thu nhỏ</b> cửa sổ đăng bài, đừng <b>đăng xuất Facebook</b> và đừng để <b>máy tính ngủ</b>.</div>
+
+          <div class="start-dock">
+            <div id="cpSummary" class="summary"></div>
+            <button id="cpStart" class="btn primary big"><svg class="i" aria-hidden="true"><use href="#i-play"/></svg>Bắt đầu đăng</button>
+          </div>
+
+        </div>
+
+        <div class="card run-card" id="campaignRun">
+          <div class="run-console">
+            <div class="row between run-head">
+              <h2 class="card-title">Tiến trình</h2>
+              <div class="run-head-tools">
+                <button id="runTab" class="btn ghost small"><svg class="i" aria-hidden="true"><use href="#i-ext"/></svg>Xem tab đăng bài</button>
+                <button id="runDiag" class="btn ghost small" title="Sao chép nhật ký cửa sổ/tab/nhóm tab và trạng thái chạy để gửi cho người hỗ trợ"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg>📋 Sao chép nhật ký lỗi</button>
+                <button id="runClear" class="btn ghost small"><svg class="i" aria-hidden="true"><use href="#i-broom"/></svg>Xoá bảng</button>
+                <span id="runStatus" class="status-pill">Chưa chạy</span>
+              </div>
+            </div>
+            <div id="runInfo" class="run-info muted">Chưa có chiến dịch nào.</div>
+            <div class="progress" role="presentation"><div id="runBar" class="bar"></div></div>
+            <div id="runWait" class="run-wait hidden" role="progressbar" aria-valuemin="0" aria-valuemax="100">
+              <div class="run-wait-label"></div>
+              <div class="run-wait-track"><div class="run-wait-bar"></div></div>
+            </div>
+            <div id="runCounters" class="counters"></div>
+            <div class="run-controls">
+              <button id="runPause" class="btn ctl-pause" disabled><svg class="i" aria-hidden="true"><use href="#i-pause"/></svg>Tạm dừng</button>
+              <button id="runResume" class="btn ctl-resume" disabled><svg class="i" aria-hidden="true"><use href="#i-play"/></svg>Tiếp tục</button>
+              <button id="runSkip" class="btn ctl-skip" disabled><svg class="i" aria-hidden="true"><use href="#i-skip"/></svg>Bỏ qua nhóm hiện tại</button>
+              <button id="runStop" class="btn danger ctl-stop" disabled><svg class="i" aria-hidden="true"><use href="#i-stop"/></svg>Dừng</button>
+            </div>
+          </div>
+          <div id="runPending" class="pending-box hidden"></div>
+          <div class="table-wrap run-table">
+            <table class="table data-table">
+              <thead><tr><th class="c-idx">#</th><th class="c-group">Nhóm</th><th class="c-status">Trạng thái · nguồn</th><th class="c-time">Thời gian</th><th class="c-err">Lỗi / ghi chú</th></tr></thead>
+              <tbody id="runTable"></tbody>
+            </table>
+          </div>
+          <details id="runRemaining" class="remaining hidden">
+            <summary>
+              <span class="remaining-title"><svg class="i chev" aria-hidden="true"><use href="#i-chev"/></svg>Chưa đăng ở lượt này <span id="runRemainingCount" class="remaining-count"></span></span>
+              <span id="runRemainingSub" class="muted small"></span>
+              <button type="button" id="runContinue" class="btn primary small"><svg class="i" aria-hidden="true"><use href="#i-forward"/></svg>Đăng tiếp</button>
+            </summary>
+            <ol id="runRemainingList" class="remaining-list"></ol>
+          </details>
+        </div>
+      </div>
+      <div id="cpReviewBox" class="card review-card hidden">
+        <div class="row between wrap review-head">
+          <h2 class="card-title">Duyệt bài AI cho từng nhóm <span id="cpReviewCount" class="pill"></span></h2>
+          <div class="row gap">
+            <span id="cpReviewUsage" class="muted small"></span>
+            <button type="button" id="cpApproveStart" class="btn primary">✅ Duyệt tất cả &amp; Bắt đầu</button>
+          </div>
+        </div>
+        <div class="hint">Sửa trực tiếp nội dung nếu cần. Dòng <span class="chk-fail">đỏ</span> = thiếu thông tin quan trọng → nếu không sửa sẽ đăng <b>bài gốc (spintax)</b> cho nhóm đó. Dòng <span class="chk-warn">vàng</span> = gần trùng/mất dấu, vẫn đăng được.</div>
+        <div class="table-wrap review-wrap">
+          <table class="table">
+            <thead><tr><th>Nhóm</th><th>Biến thể</th><th>Kiểm tra</th></tr></thead>
+            <tbody id="cpReview"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================== LỊCH SỬ =========================== -->
+    <section id="tab-history" class="tab">
+      <header class="page-head">
+        <div class="page-title">
+          <h1>Lịch sử</h1>
+          <p class="page-sub">Kết quả các lượt đăng trước. Bấm vào một lượt để xem từng nhóm.</p>
+        </div>
+        <div class="toolbar toolbar--plain">
+          <select id="histFilter" aria-label="Lọc theo trạng thái">
+            <option value="">Tất cả trạng thái</option>
+            <option value="success">Thành công</option>
+            <option value="pending_approval">Chờ duyệt</option>
+            <option value="error">Lỗi</option>
+            <option value="skipped">Bỏ qua</option>
+            <option value="cancelled">Đã hủy</option>
+          </select>
+          <button id="histCsv" class="btn"><svg class="i" aria-hidden="true"><use href="#i-down"/></svg>Xuất CSV</button>
+          <button id="histClear" class="btn ghost danger"><svg class="i" aria-hidden="true"><use href="#i-trash"/></svg>Xoá lịch sử</button>
+        </div>
+      </header>
+      <div class="card">
+        <div id="histList"></div>
+      </div>
+    </section>
+
+    <!-- =========================== CÀI ĐẶT AI =========================== -->
+    <section id="tab-ai" class="tab">
+      <header class="page-head">
+        <div class="page-title">
+          <h1>Cài đặt AI (Google Gemini)</h1>
+          <p class="page-sub">Kết nối Gemini để viết lại bài mẫu thành nhiều phiên bản.</p>
+        </div>
+      </header>
+      <div class="card narrow">
+        <p class="lead">Dùng Gemini để viết lại bài mẫu thành nhiều biến thể khác nhau (giữ nguyên thông tin), giúp bài đăng ở các nhóm không trùng lặp.</p>
+        <label>API key Gemini
+          <span class="row gap key-row">
+            <input id="aiKey" type="password" autocomplete="off" spellcheck="false" placeholder="AIza...">
+            <button type="button" id="aiKeyToggle" class="btn" title="Hiện/ẩn key">👁 Hiện</button>
+          </span>
+        </label>
+        <div class="hint">Lấy key miễn phí tại <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> (đăng nhập Google → <b>Create API key</b> → sao chép dán vào đây).
+          Key <b>chỉ lưu trên máy này</b> (chrome.storage.local), <b>không</b> nằm trong file sao lưu JSON.</div>
+
+        <label>Model
+          <span class="row gap key-row">
+            <select id="aiModelSelect"><option value="">— Bấm “Tải danh sách model” —</option></select>
+            <button type="button" id="aiLoadModels" class="btn">⟳ Tải danh sách model</button>
+          </span>
+        </label>
+        <label>Tên model (có thể nhập tay)
+          <input id="aiModel" type="text" spellcheck="false" placeholder="gemini-2.5-flash">
+        </label>
+        <div class="row gap wrap form-actions start">
+          <button type="button" id="aiSaveSettings" class="btn primary">💾 Lưu cài đặt AI</button>
+          <button type="button" id="aiTest" class="btn">🔌 Kiểm tra kết nối</button>
+          <span class="ctl-spacer"></span>
+          <button type="button" id="aiDeleteKey" class="btn danger">Xoá key</button>
+        </div>
+        <div id="aiStatus" class="hint ai-status"></div>
+      </div>
+    </section>
+
+    <!-- =========================== SAO LƯU =========================== -->
+    <section id="tab-backup" class="tab">
+      <header class="page-head">
+        <div class="page-title">
+          <h1>Sao lưu &amp; khôi phục</h1>
+          <p class="page-sub">Chuyển dữ liệu sang máy khác hoặc cất một bản phòng khi cần.</p>
+        </div>
+      </header>
+      <div class="card narrow">
+        <p class="lead">Xuất toàn bộ dữ liệu (bài mẫu, ảnh, danh sách nhóm, cài đặt, lịch sử) ra một file JSON để sao lưu hoặc chuyển sang máy khác.</p>
+        <div class="row gap wrap">
+          <button id="bkExport" class="btn primary"><svg class="i" aria-hidden="true"><use href="#i-down"/></svg>Xuất JSON</button>
+          <label class="btn file-btn"><svg class="i" aria-hidden="true"><use href="#i-up"/></svg>Nhập JSON
+            <input id="bkImport" type="file" accept=".json,application/json" hidden>
+          </label>
+        </div>
+        <div class="note-list">
+          <p class="note"><svg class="i" aria-hidden="true"><use href="#i-lock"/></svg><span>File sao lưu <b>không chứa API key Gemini</b> – khi chuyển máy cần nhập lại key ở mục Cài đặt AI.</span></p>
+          <p class="note"><svg class="i" aria-hidden="true"><use href="#i-alert"/></svg><span>Nhập JSON sẽ <b>thay thế</b> toàn bộ dữ liệu hiện có (sẽ hỏi xác nhận).</span></p>
+        </div>
+        <div id="bkInfo" class="hint"></div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="lib/common.js"></script>
+  <script src="lib/db.js"></script>
+  <script src="lib/ai.js"></script>
+  <script src="dashboard.js"></script>
+</body>
+</html>

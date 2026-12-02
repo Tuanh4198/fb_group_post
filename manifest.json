@@ -1,0 +1,55 @@
+{
+  "manifest_version": 3,
+  "name": "FB Group Poster – Đăng bài nhóm Facebook",
+  "short_name": "FB Group Poster",
+  "version": "1.2.2",
+  "description": "Đăng cùng một nội dung (spintax, ảnh, biến thể AI Gemini) lên nhiều nhóm Facebook từ Chrome đã đăng nhập của bạn.",
+  "minimum_chrome_version": "116",
+  "permissions": [
+    "storage",
+    "unlimitedStorage",
+    "tabs",
+    "alarms",
+    "scripting",
+    "notifications",
+    "clipboardRead",
+    "tabGroups",
+    "power"
+  ],
+  "host_permissions": [
+    "https://www.facebook.com/*",
+    "https://web.facebook.com/*",
+    "https://generativelanguage.googleapis.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "Mở bảng điều khiển FB Group Poster",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.facebook.com/groups/*",
+        "https://web.facebook.com/groups/*"
+      ],
+      "js": [
+        "content/selectors.js",
+        "content/poster.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}
