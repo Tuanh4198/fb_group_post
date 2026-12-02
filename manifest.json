@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "FB Group Poster – Đăng bài nhóm Facebook",
   "short_name": "FB Group Poster",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "description": "Đăng cùng một nội dung (spintax, ảnh, biến thể AI Gemini) lên nhiều nhóm Facebook từ Chrome đã đăng nhập của bạn.",
   "minimum_chrome_version": "116",
   "permissions": [

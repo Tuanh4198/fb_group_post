@@ -51,13 +51,10 @@ function diagTransition(before, s) {
   keys.forEach(function (k) { if (a[k] !== b[k]) ch[k] = k === 'note' ? String(b[k]).slice(-200) : b[k]; });
   if (Object.keys(ch).length) diag('state', ch);
 }
-/** Thêm ghi chú vào st.note, không lặp lại ghi chú đã có. */
-function addNote(st, note) {
+/** Thêm ghi chú (có cấu trúc trong st.notes, tóm tắt ở st.note), không lặp lại ghi chú đã có. */
+function addNote(st, note, code) {
   if (!note) return;
-  const parts = st.note ? String(st.note).split(' | ') : [];
-  if (parts.indexOf(note) >= 0) return;
-  parts.push(note);
-  st.note = parts.join(' | ');
+  C.addRunNote(st, note, code);
 }
 
 let lock = Promise.resolve();
@@ -69,6 +66,8 @@ function update(fn) {
     const before = stateSig(s);
     const r = fn(s);
     if (r === false) return s;
+    // ghi chú tạm dừng (cửa sổ bị đóng, khởi động lại…) chỉ còn hiệu lực khi đang Tạm dừng
+    C.migrateRunNotes(s);
     diagTransition(before, s);
     s.updatedAt = Date.now();
     await chrome.storage.local.set({ [STATE_KEY]: s });
@@ -265,7 +264,7 @@ async function onPostWindowGone(expectTab, expectWin) {
     st.phase = 'idle';
     st.nextAt = null;
     if (st.status === 'running') { st.status = 'paused'; st.pausedAt = Date.now(); }
-    addNote(st, WINDOW_CLOSED_NOTE);
+    addNote(st, WINDOW_CLOSED_NOTE, 'window_closed');
   });
 }
 const WINDOW_CLOSED_NOTE = 'Cửa sổ đăng bài đã bị đóng → đã tạm dừng. Bấm “Tiếp tục” để mở lại cửa sổ và chạy tiếp.';
@@ -887,9 +886,14 @@ async function backfillCycles() {
   if (Object.keys(upd).length) await chrome.storage.local.set(upd);
   return res;
 }
+/** Di trú ghi chú của lượt chạy lưu từ bản cũ (chuỗi nối ' | ', lặp lại, ghi chú tạm dừng còn sót khi đang chạy). */
+function migrateStoredNotes() {
+  return update(function (st) { if (!C.migrateRunNotes(st)) return false; });
+}
 if (chrome.runtime.onInstalled) {
   chrome.runtime.onInstalled.addListener(function () {
     backfillCycles().catch(function (e) { console.warn('[FBGP] backfill', e); });
+    migrateStoredNotes().catch(function (e) { console.warn('[FBGP] notes', e); });
   });
 }
 
@@ -910,7 +914,7 @@ chrome.runtime.onStartup.addListener(async function () {
     st.groupId = null;
     st.windowMinimized = false;
     st.pausedAt = Date.now();
-    addNote(st, 'Trình duyệt khởi động lại – bấm "Tiếp tục" để chạy tiếp');
+    addNote(st, 'Trình duyệt khởi động lại – bấm "Tiếp tục" để chạy tiếp', 'browser_restart');
   });
 });
 
@@ -1027,6 +1031,7 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
 // Worker vừa thức dậy: nếu đang chạy & đã quá giờ chờ thì chạy tiếp
 (async function resumeOnWake() {
   try {
+    await migrateStoredNotes();
     const s = await getState();
     scheduleIndicators();
     if (s && s.status === 'running' && (s.phase === 'idle' || (s.phase === 'waiting' && s.nextAt && Date.now() >= s.nextAt))) {

@@ -528,6 +528,8 @@ label.check:has(input:disabled) { cursor: not-allowed; color: var(--muted); }
 .run-console .run-info { color: var(--ink-muted); margin: var(--s-3) 0 var(--s-4); line-height: 1.65; font-size: var(--fs-sm); min-height: 1.6em; }
 .run-console .run-info b { color: #fff; }
 .run-console .run-info .err { color: #ff9ea3; }
+.run-console .run-info .run-note--pause { display: inline-block; margin-top: var(--s-1); padding: 4px 10px; border-radius: var(--r-sm); background: #3a2a0c; border: 1px solid #6b4f18; color: #f2c46b; }
+.run-console .run-info .run-note-time { color: #c9a35a; font-size: var(--fs-xs); white-space: nowrap; }
 .run-head { flex-wrap: wrap; }
 .run-head-tools { display: flex; align-items: center; gap: var(--s-1); flex-wrap: wrap; }
 .run-head-tools .status-pill { margin-left: var(--s-2); }

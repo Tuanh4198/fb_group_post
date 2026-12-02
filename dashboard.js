@@ -1741,7 +1741,7 @@
     const head = ['FB Group Poster v' + v + ' · ' + new Date().toISOString() + ' · ' + navigator.userAgent];
     if (run) {
       head.push('runState: ' + JSON.stringify({ status: run.status, phase: run.phase, tabId: run.tabId, windowId: run.windowId,
-        groupId: run.groupId, ownedTabs: run.ownedTabs, current: run.current, note: run.note,
+        groupId: run.groupId, ownedTabs: run.ownedTabs, current: run.current, note: run.note, notes: run.notes,
         items: (run.items || []).map(function (i) { return i.status; }).join(',') }));
     }
     head.push('--- nhật ký (' + log.length + ' dòng, mới nhất ở cuối) ---');
@@ -1978,7 +1978,13 @@
       else if (s.phase === 'posting') parts.push(s.config.mode === 'semi' ? '✋ Chờ bạn kiểm tra & bấm Đăng trên tab Facebook' : '✍️ Đang điền & đăng bài…');
       else if (s.status === 'paused') parts.push('⏸ Đang tạm dừng');
     }
-    if (s.note) parts.push('<span class="err">' + esc(s.note) + '</span>');
+    // chỉ hiện ghi chú còn hiệu lực: ghi chú tạm dừng (vàng, kèm giờ) tự ẩn khi chạy tiếp; dữ liệu cũ (chuỗi ' | ') được tách & bỏ trùng
+    C.runNotes(s).forEach(function (n) {
+      if (n.kind === 'pause') {
+        parts.push('<span class="run-note run-note--pause" role="status" data-code="' + esc(n.code) + '">⏸ ' + esc(n.text) +
+          (n.at ? ' <time class="run-note-time">(' + esc(C.formatTime(n.at)) + ')</time>' : '') + '</span>');
+      } else parts.push('<span class="err run-note run-note--error">' + esc(n.text) + '</span>');
+    });
     if (s.windowMinimized && (s.status === 'running' || s.status === 'paused')) {
       parts.push('<span class="run-warn run-warn--minimized" role="alert">⚠️ Đừng thu nhỏ cửa sổ đăng bài – Chrome sẽ làm chậm/treo trang khi cửa sổ bị thu nhỏ. ' +
         'Bấm “↗ Xem tab đăng bài” để mở lại (có thể để cửa sổ đó phía sau cửa sổ khác).</span>');
