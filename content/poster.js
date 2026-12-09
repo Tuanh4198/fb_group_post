@@ -587,17 +587,36 @@
   function snippetOf(text) {
     // dòng đầu có chữ (bỏ emoji/ký hiệu) – Facebook luôn hiện dòng đầu, kể cả khi rút gọn "Xem thêm"
     const first = String(text || '').split(/\n/).map(function (l) { return l.trim(); }).find(function (l) { return norm(l).length >= 8; }) || '';
-    return norm(first).replace(/[^\p{L}\p{N}]/gu, '').slice(0, 40);
+    return normLetters(first).slice(0, 40);
   }
 
+  function normLetters(t) { return norm(t).replace(/[^\p{L}\p{N}]/gu, ''); }
+
+  /** Khung chứa bài vừa đăng: tìm phần chữ khớp dòng đầu rồi đi lên tới khung có ô/nút bình luận. */
   function findOwnPostArticle(snip) {
     if (!snip) return null;
+    const msgs = qsaMulti(document, SEL.postMessage || ['div[dir="auto"]']).filter(function (m) {
+      return !m.closest('[role="dialog"]') && !m.closest('[contenteditable="true"]') && normLetters(textOf(m)).indexOf(snip) >= 0;
+    }).sort(function (x, y) { return textOf(x).length - textOf(y).length; }); // khối nhỏ nhất (đúng phần chữ của bài) trước
+    for (const m of msgs) {
+      let e = m;
+      for (let i = 0; i < 40 && e && e !== document.body; i++) {
+        if (findCommentBox(e) || findCommentButton(e)) return e;
+        e = e.parentElement;
+      }
+    }
+    // dự phòng: khung bài theo selector
     const arts = qsaMulti(document, SEL.feedArticle || ['[role="article"]']).filter(function (a) {
-      // bỏ khung bình luận lồng bên trong bài
-      return isVisible(a) && !(a.parentElement && a.parentElement.closest('[role="article"]'));
+      return isVisible(a) && normLetters(textOf(a)).indexOf(snip) >= 0;
     });
-    return arts.find(function (a) {
-      return norm(textOf(a)).replace(/[^\p{L}\p{N}]/gu, '').indexOf(snip) >= 0;
+    return arts.find(function (a) { return findCommentBox(a) || findCommentButton(a); }) || null;
+  }
+
+  function findCommentSubmit(box) {
+    const root = box.closest('form') || (box.parentElement && box.parentElement.parentElement && box.parentElement.parentElement.parentElement);
+    if (!root) return null;
+    return qsaMulti(root, ['[role="button"][aria-label]', 'button[aria-label]', 'div[aria-label][tabindex]']).find(function (el) {
+      return el !== box && isVisible(el) && !isDisabled(el) && matchesAny(el.getAttribute('aria-label') || '', SEL.commentSubmit || []);
     }) || null;
   }
 
@@ -649,7 +668,13 @@
       await insertText(box, job.comment);
       await human(500, 1200);
       pressEnter(box, false);
-      const sent = await waitFor(function () { return !norm(editorText(box)) || !box.isConnected; }, (T.commentSent || 15000) * speed, 400);
+      const gone = function () { return !norm(editorText(box)) || !box.isConnected; };
+      let sent = await waitFor(gone, 3000 * speed, 300);
+      if (!sent) {
+        // Enter chưa gửi được: bấm nút gửi bên cạnh ô bình luận
+        const btn = findCommentSubmit(box);
+        if (btn) { clickEl(btn); sent = await waitFor(gone, (T.commentSent || 15000) * speed, 400); }
+      }
       if (openedDialog && openedDialog.isConnected) {
         await human(800, 1500);
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true }));

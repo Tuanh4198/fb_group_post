@@ -98,13 +98,18 @@ globalThis.FBGP_SELECTORS = {
   // Nút "Bình luận" dưới bài
   commentButton: {
     selectors: ['[role="button"]', 'div[aria-label]', 'span'],
-    patterns: [/^bình luận$/i, /^viết bình luận/i, /^comment$/i, /^leave a comment/i, /^write a comment/i]
+    patterns: [/^bình luận$/i, /^viết bình luận/i, /^bình luận về bài viết/i, /^comment$/i, /^comment on /i, /^leave a comment/i, /^write a comment/i]
   },
   // aria-label / placeholder của ô bình luận
   commentBoxPatterns: [/bình luận/i, /comment/i],
   commentBoxExcludePatterns: [/trả lời/i, /reply/i],
   // Khung chứa một bài trong bảng tin nhóm
-  feedArticle: ['[role="feed"] [role="article"]', '[role="article"]', '[data-pagelet*="FeedUnit"]'],
+  // FB 2026 (đã đăng nhập): khung bài là div[aria-posinset][aria-labelledby], không còn role="article" (role này giờ là bình luận)
+  feedArticle: ['[aria-posinset]', '[role="feed"] > div', '[role="article"]', '[data-pagelet*="FeedUnit"]'],
+  // Phần nội dung chữ của bài
+  postMessage: ['[data-ad-preview="message"]', '[data-ad-comet-preview="message"]', 'div[dir="auto"]'],
+  // Nút gửi bình luận (dự phòng khi Enter không gửi)
+  commentSubmit: [/^bình luận$/i, /^gửi$/i, /^đăng$/i, /^comment$/i, /^post$/i, /^send$/i],
 
   // Thời gian (ms)
   timing: {
