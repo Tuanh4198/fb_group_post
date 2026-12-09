@@ -93,6 +93,35 @@
         </div>
       </div>
 
+      <div class="card" id="bdsAutoCard">
+        <div class="row between wrap">
+          <h2 class="card-title">Tự đăng hằng ngày</h2>
+          <label class="check sched-switch"><input type="checkbox" id="schedEnabled"> <b>Bật tự đăng</b></label>
+        </div>
+        <p class="hint sched-intro">Mỗi lượt lấy <b>tin mới nhất trên web chưa từng đăng</b>, tạo bài (ảnh có dấu tên miền, thẻ QR) rồi đăng <b>Tự động</b> vào các danh sách nhóm đã chọn và bình luận link. Tin đã đăng không đăng lại ở các ngày sau cho tới khi anh bấm <b>Đặt lại</b>. Giờ đăng được bốc ngẫu nhiên mỗi ngày trong các khung giờ đã bật.</p>
+        <div class="field-title">Khung giờ đẹp</div>
+        <div id="schedWindows" class="sched-windows"></div>
+        <button type="button" id="schedAddWin" class="btn sched-add">+ Thêm khung giờ</button>
+        <div class="grid-4">
+          <label>Số lượt mỗi ngày<input id="schedPerDay" type="number" min="1" max="10"></label>
+          <label>Tối đa nhóm mỗi lượt<input id="schedMaxGroups" type="number" min="1" max="50"></label>
+          <label>Chờ tối thiểu (giây)<input id="schedDelayMin" type="number" min="30"></label>
+          <label>Chờ tối đa (giây)<input id="schedDelayMax" type="number" min="30"></label>
+        </div>
+        <div class="field-title">Danh sách nhóm đăng</div>
+        <div id="schedLists" class="check-list"></div>
+        <div class="row gap wrap form-actions start">
+          <button type="button" id="schedSave" class="btn primary">💾 Lưu lịch</button>
+          <button type="button" id="schedReroll" class="btn">🎲 Bốc lại giờ hôm nay</button>
+          <button type="button" id="schedRunNow" class="btn">▶ Chạy ngay 1 lượt</button>
+          <span class="ctl-spacer"></span>
+          <button type="button" id="schedReset" class="btn danger">↺ Đặt lại tin đã đăng</button>
+        </div>
+        <div id="schedPlan" class="sched-plan"></div>
+        <details class="sched-more"><summary id="schedPostedSum">Tin đã đăng</summary><div id="schedPosted"></div></details>
+        <details class="sched-more"><summary>Nhật ký tự đăng</summary><div id="schedLog"></div></details>
+      </div>
+
       <details class="card bds-settings" id="bdsSettingsBox">
         <summary class="card-title">Cài đặt bài BĐS</summary>
         <div class="grid-2">
@@ -552,6 +581,7 @@
   <script src="lib/ai.js"></script>
   <script src="lib/bds.js"></script>
   <script src="lib/qrcode.js"></script>
+  <script src="lib/bds-build.js"></script>
   <script src="dashboard.js"></script>
   <script src="bds-dashboard.js"></script>
 </body>

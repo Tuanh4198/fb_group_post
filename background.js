@@ -1,6 +1,6 @@
 /* Service worker: điều phối hàng đợi đăng bài.
  * Trạng thái lưu trong chrome.storage.local["runState"] để sống sót khi worker bị tắt. */
-importScripts('lib/common.js', 'lib/db.js', 'lib/ai.js', 'lib/bds.js');
+importScripts('lib/common.js', 'lib/db.js', 'lib/ai.js', 'lib/bds.js', 'lib/qrcode.js', 'lib/bds-build.js');
 
 const C = self.FBGPCommon;
 const AI = self.FBGPAI;
@@ -560,7 +560,8 @@ async function startCampaign(cfg) {
       cycleMode: cfg.cycleMode === 'all' ? 'all' : 'day',
       variants: contentSource === 'variants' ? variants : [],
       aiStats: cfg.aiStats || null,
-      bds: bdsMeta(tpl)
+      bds: bdsMeta(tpl),
+      scheduled: cfg.scheduled ? String(cfg.scheduled) : ''
     },
     items: groups.map(function (g, i) {
       const it = { id: g.id, url: g.url, note: g.note || '', list: g.list || '',
@@ -708,6 +709,7 @@ async function handleResult(msg) {
   }
   if (done) {
     try { await recordCycle(done, status, s.config.cycleMode); } catch (e) { console.warn('[FBGP] cycle', e); }
+    try { if (self.bdsOnItemDone) await self.bdsOnItemDone(s, done, status); } catch (e) { console.warn('[BDS] posted', e); }
   }
   if (msg.stop) {
     await finishRun('stopped', 'Tự dừng: ' + (msg.error || 'Facebook chặn/giới hạn'));
@@ -1062,3 +1064,6 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
     }
   } catch (e) { /* */ }
 })();
+
+// Bản BĐS: lịch tự đăng hằng ngày (dùng startCampaign/getState/resumeCampaign ở trên)
+importScripts('bds-scheduler.js');

@@ -21,6 +21,22 @@ Bản này nằm trên nhánh `bds-nhadathd`, tách khỏi bản chính (`main`)
 
 Đặt ghi chú cho từng nhóm ở mục Danh sách nhóm (vd `BĐS Hải Dương`) để GA4 hiện tên nhóm dễ đọc (`fbg-bds-hai-duong`).
 
+## Tự đăng hằng ngày
+Trong mục Tin BĐS, khung **Tự đăng hằng ngày**:
+1. Bật/tắt và sửa các **khung giờ đẹp** (mặc định bật 06:45–08:15, 11:15–12:45, 19:30–21:30; có sẵn 16:45–17:45 và 21:30–22:30 đang tắt).
+2. Chọn **số lượt mỗi ngày**. Mỗi ngày tiện ích bốc ngẫu nhiên các khung đã bật (mỗi khung tối đa 1 lượt) và một phút ngẫu nhiên trong khung, nên giờ đăng mỗi ngày đều khác nhau. Bấm **Bốc lại giờ hôm nay** để bốc lại các lượt chưa chạy.
+3. Chọn **danh sách nhóm**, số nhóm tối đa mỗi lượt, thời gian chờ giữa 2 nhóm, rồi **Lưu lịch**.
+
+Mỗi lượt: lấy **tin mới nhất trên web chưa từng đăng** → tạo bài mẫu (ảnh dấu tên miền, thẻ QR) → đăng chế độ **Tự động** vào các nhóm (trộn thứ tự) → bình luận link UTM.
+- Tin đã lên ít nhất 1 nhóm (thành công hoặc chờ duyệt) được ghi vào **Tin đã đăng** và **không bao giờ đăng lại** cho tới khi bấm **Đặt lại tin đã đăng**. Lượt lỗi toàn bộ thì tin chưa bị ghi, lượt sau sẽ thử lại.
+- Hết tin mới thì bỏ lượt và báo thông báo Chrome.
+- Lượt trễ quá 90 phút (máy tắt, Chrome đóng, đang có chiến dịch khác chạy) thì bỏ, ghi “Lỡ giờ”.
+- Chrome bị đóng giữa lượt tự đăng: khi mở lại, sau 30 giây tự chạy tiếp.
+- Bài mẫu tự tạo cũ hơn 14 ngày được dọn kèm ảnh; bài mẫu tạo tay không bị đụng tới.
+- **Chạy ngay 1 lượt** để thử với lịch đã lưu.
+
+Điều kiện để tự chạy: máy bật và không ngủ, đã đăng nhập Windows, Chrome đang mở đúng profile (nên bật “Tiếp tục chạy ứng dụng nền khi đóng Google Chrome”), Facebook đăng nhập sẵn và đã tham gia các nhóm.
+
 ## Cài đặt bài BĐS
 Trong mục Tin BĐS, mở **Cài đặt bài BĐS** để sửa địa chỉ web, tên văn phòng, người liên hệ, SĐT, Zalo, hashtag, số ảnh tối đa và bật/tắt: tên miền trong thân bài, dấu tên miền trên ảnh, thẻ QR, bình luận đầu. Cài đặt áp dụng cho bài mẫu tạo **sau** khi lưu; bấm **Tạo lại bài mẫu** để áp dụng cho tin đã tạo.
 
@@ -32,4 +48,6 @@ Trong mục Tin BĐS, mở **Cài đặt bài BĐS** để sửa địa chỉ we
 ## Phát triển
 - Hàm soạn bài, UTM, định dạng giá: `lib/bds.js` (test: `node --test tests/*.test.js`).
 - Giao diện mục Tin BĐS, đóng dấu ảnh, thẻ QR: `bds-dashboard.js`, `bds.css`. Mã QR: `lib/qrcode.js` (qrcode-generator, MIT).
+- Tạo bài mẫu (dùng chung cho bảng điều khiển và lịch tự đăng, vẽ bằng OffscreenCanvas): `lib/bds-build.js`.
+- Lịch tự đăng: `bds-scheduler.js` (nạp cuối `background.js`).
 - Bình luận đầu: `postFirstComment` trong `content/poster.js`; link UTM theo nhóm: `commentFor` trong `background.js`.

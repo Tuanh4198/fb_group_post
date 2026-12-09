@@ -136,6 +136,7 @@
             '<div class="' + (st.kind === 'listing' ? 'bds-facts' : 'bds-meta') + '">' + esc(facts) + '</div>' +
             '<div class="bds-meta">Cập nhật ' + esc(fmtDate(it.updatedAt || it.createdAt)) + ' · ' + nImg + ' ảnh</div>' +
             (made ? '<div class="bds-made">✓ Đã tạo bài mẫu ' + esc(C.formatTime(made.time)) + '</div>' : '') +
+            (sc.posted && sc.posted[key] ? '<div class="bds-made">📤 Đã đăng ' + esc(C.formatTime(sc.posted[key].time)) + ' (' + (sc.posted[key].groups || 0) + ' nhóm)</div>' : '') +
             '<div class="bds-actions">' +
               '<button type="button" class="btn primary" data-bds-make="' + i + '">' + (made ? 'Tạo lại bài mẫu' : 'Tạo bài mẫu') + '</button>' +
               '<a class="btn" target="_blank" rel="noopener" href="' + esc(B.absUrl(st.profile.siteUrl, path)) + '">Xem trên web ↗</a>' +
@@ -149,199 +150,20 @@
     $('#bdsNext').disabled = st.page >= st.totalPages;
   }
 
-  // ------------------------------------------------------------ xử lý ảnh
-  async function fetchBitmap(url) {
-    const r = await fetch(url, { credentials: 'omit' });
-    if (!r.ok) throw new Error('Ảnh lỗi ' + r.status);
-    const blob = await r.blob();
-    return createImageBitmap(blob);
-  }
-
-  async function logo() {
-    if (!st.logo) st.logo = await fetchBitmap(chrome.runtime.getURL('icons/bds-logo.png'));
-    return st.logo;
-  }
-
-  function canvasToImage(cv, name) {
-    const dataUrl = cv.toDataURL('image/jpeg', 0.88);
-    return { id: C.uid('img_'), name: name, type: 'image/jpeg', dataUrl: dataUrl, size: Math.round(dataUrl.length * 0.75), createdAt: Date.now() };
-  }
-
-  function roundRect(ctx, x, y, w, h, r) {
-    ctx.beginPath();
-    ctx.moveTo(x + r, y);
-    ctx.arcTo(x + w, y, x + w, y + h, r);
-    ctx.arcTo(x + w, y + h, x, y + h, r);
-    ctx.arcTo(x, y + h, x, y, r);
-    ctx.arcTo(x, y, x + w, y, r);
-    ctx.closePath();
-  }
-
-  const FONT = '"Segoe UI", system-ui, Roboto, Arial, sans-serif';
-
-  /** Ảnh tin + dấu tên miền ở góc dưới phải (nền mờ, có logo). Cạnh dài tối đa 2048px. */
-  async function watermarkImage(bmp, host, name, withMark) {
-    const scale = Math.min(1, 2048 / Math.max(bmp.width, bmp.height));
-    const w = Math.round(bmp.width * scale), h = Math.round(bmp.height * scale);
-    const cv = document.createElement('canvas');
-    cv.width = w; cv.height = h;
-    const ctx = cv.getContext('2d');
-    ctx.drawImage(bmp, 0, 0, w, h);
-    if (withMark) {
-      const fs = Math.max(16, Math.round(Math.min(w, h) * 0.04));
-      const lg = await logo();
-      ctx.font = '600 ' + fs + 'px ' + FONT;
-      const tw = ctx.measureText(host).width;
-      const pad = Math.round(fs * 0.5), ls = Math.round(fs * 1.3);
-      const bw = pad * 3 + ls + tw, bh = Math.round(fs * 1.9);
-      const x = w - bw - Math.round(fs * 0.8), y = h - bh - Math.round(fs * 0.8);
-      ctx.globalAlpha = 0.82;
-      ctx.fillStyle = 'rgba(20, 32, 22, .78)';
-      roundRect(ctx, x, y, bw, bh, bh / 2);
-      ctx.fill();
-      ctx.globalAlpha = 1;
-      ctx.save();
-      roundRect(ctx, x + pad, y + (bh - ls) / 2, ls, ls, ls / 2);
-      ctx.clip();
-      ctx.drawImage(lg, x + pad, y + (bh - ls) / 2, ls, ls);
-      ctx.restore();
-      ctx.fillStyle = '#fff';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(host, x + pad * 2 + ls, y + bh / 2 + 1);
-    }
-    return canvasToImage(cv, name);
-  }
-
-  function wrapLines(ctx, text, maxW, maxLines) {
-    const words = String(text || '').split(/\s+/).filter(Boolean);
-    const lines = [];
-    let cur = '';
-    for (let i = 0; i < words.length; i++) {
-      const t = cur ? cur + ' ' + words[i] : words[i];
-      if (ctx.measureText(t).width <= maxW || !cur) cur = t;
-      else { lines.push(cur); cur = words[i]; }
-      if (lines.length === maxLines) break;
-    }
-    if (lines.length < maxLines && cur) lines.push(cur);
-    if (lines.length === maxLines && words.join(' ').length > lines.join(' ').length) {
-      let last = lines[maxLines - 1];
-      while (last && ctx.measureText(last + '…').width > maxW) last = last.slice(0, -1);
-      lines[maxLines - 1] = last.replace(/\s+\S*$/, '') + '…';
-    }
-    return lines;
-  }
-
-  /** Thẻ QR 1080×1080: logo + văn phòng, tiêu đề, giá/diện tích, mã QR tới tin, SĐT/Zalo, tên miền. */
-  async function qrCard(info, url) {
-    const S = 1080;
-    const cv = document.createElement('canvas');
-    cv.width = S; cv.height = S;
-    const ctx = cv.getContext('2d');
-    ctx.fillStyle = '#f7f7f2'; ctx.fillRect(0, 0, S, S);
-    // dải trên
-    ctx.fillStyle = '#2e5233'; ctx.fillRect(0, 0, S, 170);
-    const lg = await logo();
-    ctx.save(); roundRect(ctx, 50, 30, 110, 110, 55); ctx.clip(); ctx.drawImage(lg, 50, 30, 110, 110); ctx.restore();
-    ctx.fillStyle = '#fff'; ctx.textBaseline = 'alphabetic';
-    ctx.font = '700 46px ' + FONT; ctx.fillText(info.office || info.host, 190, 88);
-    ctx.font = '500 32px ' + FONT; ctx.fillStyle = '#cfe0cc'; ctx.fillText(info.host, 190, 135);
-    // tiêu đề + thông tin
-    ctx.fillStyle = '#1d2a1f'; ctx.font = '700 44px ' + FONT;
-    const tl = wrapLines(ctx, info.title, S - 120, 2);
-    tl.forEach(function (l, i) { ctx.fillText(l, 60, 240 + i * 56); });
-    let y = 240 + tl.length * 56 + 6;
-    if (info.facts) { ctx.fillStyle = '#8f5e12'; ctx.font = '700 38px ' + FONT; ctx.fillText(wrapLines(ctx, info.facts, S - 120, 1)[0] || '', 60, y); }
-    // QR
-    const qr = window.qrcode(0, 'M');
-    qr.addData(url);
-    qr.make();
-    const n = qr.getModuleCount();
-    const box = 440, cell = Math.floor(box / (n + 2)), qs = cell * (n + 2);
-    const qx = Math.round((S - qs) / 2), qy = 430;
-    ctx.fillStyle = '#fff'; roundRect(ctx, qx - 14, qy - 14, qs + 28, qs + 28, 22); ctx.fill();
-    ctx.strokeStyle = '#b9ccb6'; ctx.lineWidth = 3; ctx.stroke();
-    ctx.fillStyle = '#111';
-    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) ctx.fillRect(qx + (c + 1) * cell, qy + (r + 1) * cell, cell, cell);
-    ctx.fillStyle = '#2e5233'; ctx.font = '600 32px ' + FONT; ctx.textAlign = 'center';
-    ctx.fillText('Quét mã để xem ảnh, sổ và vị trí trên bản đồ', S / 2, qy + qs + 66);
-    // dải dưới
-    ctx.fillStyle = '#8f5e12'; ctx.fillRect(0, S - 120, S, 120);
-    ctx.fillStyle = '#fff'; ctx.font = '700 50px ' + FONT;
-    ctx.fillText(info.contact, S / 2, S - 44);
-    ctx.textAlign = 'left';
-    return canvasToImage(cv, 'the-qr.jpg');
-  }
-
-  // ------------------------------------------------------------ tạo bài mẫu
+  // ------------------------------------------------------------ tạo bài mẫu (dùng chung lib/bds-build.js)
   async function makeTemplate(idx) {
     const it = st.items[idx];
     if (!it) return;
     const prog = $('[data-bds-prog="' + idx + '"]');
-    const btns = $$('[data-bds-make]');
-    btns.forEach(function (b) { b.disabled = true; });
-    const say = function (t) { if (prog) prog.textContent = t; };
+    $$('[data-bds-make]').forEach(function (b) { b.disabled = true; });
     try {
-      const p = st.profile;
-      const kind = st.kind;
-      let detail = it;
-      if (kind === 'listing') {
-        say('Đang lấy chi tiết tin…');
-        try { detail = Object.assign({}, it, await api('/api/property/getproperty/' + encodeURIComponent(it.slug))); } catch (e) { /* dùng dữ liệu danh sách */ }
-      }
-      const host = B.siteHost(p.siteUrl);
-      const path = kind === 'listing' ? B.listingPath(detail.slug) : B.articlePath(detail.slug);
-      const urls = kind === 'listing'
-        ? B.listingImageUrls(detail, p.siteUrl, p.maxImages)
-        : (detail.image ? [B.absUrl(p.siteUrl, detail.image)] : []);
-
-      const images = [];
-      const failed = [];
-      for (let i = 0; i < urls.length; i++) {
-        say('Đang xử lý ảnh ' + (i + 1) + '/' + urls.length + '…');
-        try {
-          const bmp = await fetchBitmap(urls[i]);
-          images.push(await watermarkImage(bmp, host, 'anh-' + (i + 1) + '.jpg', p.watermark));
-          if (bmp.close) bmp.close();
-        } catch (e) { failed.push(i + 1); }
-      }
-      if (p.qrCard) {
-        say('Đang tạo thẻ QR…');
-        const qrUrl = B.utmUrl(p.siteUrl, path, { medium: 'qr', campaign: 'fb-qr', content: detail.slug });
-        const info = kind === 'listing' ? B.qrCardInfo(detail, p)
-          : { title: B.safe(detail.title), facts: '', office: B.safe(p.officeName), contact: 'Gọi/Zalo ' + B.formatPhone(p.phone || p.zalo), host: host };
-        images.push(await qrCard(info, qrUrl));
-      }
-      if (images.length) await DB.putImages(images);
-
-      const content = kind === 'listing' ? B.composeListingPost(detail, p) : B.composeArticlePost(detail, p);
-      const key = kind + ':' + detail.slug;
-      const now = Date.now();
-      const d = await chrome.storage.local.get(['templates', MADE_KEY]);
-      const templates = d.templates || [];
-      const old = st.made[key] && templates.find(function (t) { return t.id === st.made[key].tplId; });
-      const bds = { kind: kind, siteUrl: B.siteOrigin(p.siteUrl), path: path, slug: detail.slug,
-        firstComment: !!p.firstComment, comment: B.commentSpin(kind), sourceUpdatedAt: detail.updatedAt || '' };
-      const name = (kind === 'listing' ? '🏠 ' : '📰 ') + B.safe(detail.title).slice(0, 80);
-      let tpl;
-      if (old) {
-        // tạo lại: thay nội dung + ảnh, xoá ảnh cũ
-        const oldIds = old.imageIds || [];
-        Object.assign(old, { name: name, content: content, imageIds: images.map(function (x) { return x.id; }), variants: [], bds: bds, updatedAt: now });
-        tpl = old;
-        if (oldIds.length && DB.deleteImages) await DB.deleteImages(oldIds).catch(function () {});
-      } else {
-        tpl = { id: C.uid('tpl_'), name: name, content: content, imageIds: images.map(function (x) { return x.id; }), variants: [], bds: bds, createdAt: now, updatedAt: now };
-        templates.unshift(tpl);
-      }
-      const made = Object.assign({}, d[MADE_KEY] || {});
-      made[key] = { tplId: tpl.id, time: now };
-      st.made = made;
-      await chrome.storage.local.set({ templates: templates, [MADE_KEY]: made });
-      say('');
+      const r = await window.FBGPBdsBuild.buildTemplate({ kind: st.kind, item: it, profile: st.profile,
+        onProgress: function (t) { if (prog) prog.textContent = t; } });
+      st.made = (await chrome.storage.local.get(MADE_KEY))[MADE_KEY] || {};
       render();
-      showDone(tpl, images.length, failed);
+      showDone(r.tpl, r.nImages, r.failed);
     } catch (e) {
-      say('');
+      if (prog) prog.textContent = '';
       toast('Không tạo được bài mẫu: ' + e.message, true);
     } finally {
       $$('[data-bds-make]').forEach(function (b) { b.disabled = false; });
@@ -371,12 +193,177 @@
     location.reload();
   }
 
+  // ------------------------------------------------------------ tự đăng hằng ngày
+  const DEF_SCHED = {
+    enabled: false,
+    windows: [
+      { from: '06:45', to: '08:15', on: true }, { from: '11:15', to: '12:45', on: true },
+      { from: '16:45', to: '17:45', on: false }, { from: '19:30', to: '21:30', on: true },
+      { from: '21:30', to: '22:30', on: false }
+    ],
+    perDay: 2, listIds: [], maxGroups: 15, delayMin: 60, delayMax: 150
+  };
+  const sc = { sched: null, plan: null, log: [], posted: {}, lists: [] };
+  const SLOT_LABEL = { planned: ['Chờ tới giờ', ''], starting: ['Đang chuẩn bị', 'warn'], started: ['Đã chạy', 'ok'],
+    skipped: ['Bỏ qua', 'warn'], missed: ['Lỡ giờ', 'err'], error: ['Lỗi', 'err'] };
+
+  function bg(type, extra) {
+    return new Promise(function (resolve, reject) {
+      chrome.runtime.sendMessage(Object.assign({ type: type }, extra || {}), function (resp) {
+        if (chrome.runtime.lastError) return reject(new Error(chrome.runtime.lastError.message));
+        if (!resp || !resp.ok) return reject(new Error((resp && resp.error) || 'Không có phản hồi'));
+        resolve(resp.result);
+      });
+    });
+  }
+
+  function renderWindows() {
+    $('#schedWindows').innerHTML = sc.sched.windows.map(function (w, i) {
+      return '<div class="sched-win">' +
+        '<label class="check"><input type="checkbox" data-w-on="' + i + '"' + (w.on ? ' checked' : '') + '> Bật</label>' +
+        '<input type="time" data-w-from="' + i + '" value="' + esc(w.from) + '" aria-label="Từ">' +
+        '<span class="muted">đến</span>' +
+        '<input type="time" data-w-to="' + i + '" value="' + esc(w.to) + '" aria-label="Đến">' +
+        '<button type="button" class="btn" data-w-del="' + i + '" title="Xoá khung giờ">✕</button></div>';
+    }).join('');
+  }
+
+  function readWindows() {
+    return sc.sched.windows.map(function (w, i) {
+      return { on: $('[data-w-on="' + i + '"]').checked, from: $('[data-w-from="' + i + '"]').value || w.from, to: $('[data-w-to="' + i + '"]').value || w.to };
+    });
+  }
+
+  function renderSchedForm() {
+    const s = sc.sched;
+    $('#schedEnabled').checked = !!s.enabled;
+    renderWindows();
+    $('#schedPerDay').value = s.perDay;
+    $('#schedMaxGroups').value = s.maxGroups;
+    $('#schedDelayMin').value = s.delayMin;
+    $('#schedDelayMax').value = s.delayMax;
+    const box = $('#schedLists');
+    if (!sc.lists.length) {
+      box.innerHTML = '<div class="muted">Chưa có danh sách nhóm – tạo ở mục “Danh sách nhóm”.</div>';
+    } else {
+      box.innerHTML = sc.lists.map(function (l) {
+        return '<label class="check"><input type="checkbox" data-sched-list="' + esc(l.id) + '"' +
+          (s.listIds.indexOf(l.id) >= 0 ? ' checked' : '') + '> ' + esc(l.name) + ' <span class="muted">(' + (l.groups || []).length + ' nhóm)</span></label>';
+      }).join('');
+    }
+  }
+
+  function renderSchedStatus() {
+    const s = sc.sched;
+    const plan = sc.plan;
+    let html;
+    if (!s.enabled) html = '<b>Tự đăng đang tắt.</b>';
+    else if (!plan || plan.date !== C.localDate()) html = '<b>Lịch hôm nay</b> sẽ được bốc trong vòng 1 phút.';
+    else if (!plan.slots.length) html = '<b>Hôm nay không có lượt nào</b> – kiểm tra khung giờ đang bật và số lượt mỗi ngày.';
+    else {
+      html = '<b>Lịch hôm nay (' + C.formatDateVi(plan.date) + ')</b><ul>' + plan.slots.map(function (x) {
+        const lb = SLOT_LABEL[x.status] || [x.status, ''];
+        return '<li><b>' + esc(x.time) + '</b> <span class="muted">(khung ' + esc(x.window) + ')</span> – <span class="sched-st ' + lb[1] + '">' + lb[0] + '</span>' +
+          (x.note ? ' · ' + esc(x.note) : '') + '</li>';
+      }).join('') + '</ul>';
+    }
+    $('#schedPlan').innerHTML = html;
+    const keys = Object.keys(sc.posted).sort(function (a, b) { return sc.posted[b].time - sc.posted[a].time; });
+    $('#schedPostedSum').textContent = 'Tin đã đăng (' + keys.length + ') – không đăng lại cho tới khi Đặt lại';
+    $('#schedPosted').innerHTML = keys.length ? '<ul>' + keys.map(function (k) {
+      const p = sc.posted[k];
+      return '<li>' + esc(C.formatTime(p.time)) + ' – ' + esc(p.title || k) + ' <span class="muted">(' + (p.groups || 0) + ' nhóm)</span></li>';
+    }).join('') + '</ul>' : '<div class="muted">Chưa có.</div>';
+    $('#schedLog').innerHTML = sc.log.length ? '<ul>' + sc.log.slice().reverse().map(function (l) {
+      return '<li><span class="muted">' + esc(C.formatTime(l.t)) + '</span> ' + esc(l.msg) + '</li>';
+    }).join('') + '</ul>' : '<div class="muted">Chưa có.</div>';
+  }
+
+  function readSched() {
+    const s = Object.assign({}, sc.sched);
+    s.enabled = $('#schedEnabled').checked;
+    s.windows = readWindows();
+    s.perDay = Math.min(10, Math.max(1, parseInt($('#schedPerDay').value, 10) || 1));
+    s.maxGroups = Math.min(50, Math.max(1, parseInt($('#schedMaxGroups').value, 10) || 15));
+    s.delayMin = Math.max(30, parseInt($('#schedDelayMin').value, 10) || 60);
+    s.delayMax = Math.max(s.delayMin, parseInt($('#schedDelayMax').value, 10) || 150);
+    s.listIds = $$('[data-sched-list]').filter(function (x) { return x.checked; }).map(function (x) { return x.dataset.schedList; });
+    return s;
+  }
+
+  async function saveSched() {
+    const s = readSched();
+    const bad = s.windows.find(function (w) { return w.on && !(w.from < w.to); });
+    if (bad) { toast('Khung giờ ' + bad.from + '–' + bad.to + ' không hợp lệ (giờ bắt đầu phải nhỏ hơn giờ kết thúc)', true); return; }
+    if (s.enabled && !s.listIds.length) { toast('Chọn ít nhất 1 danh sách nhóm để tự đăng', true); return; }
+    if (s.enabled && !s.windows.some(function (w) { return w.on; })) { toast('Bật ít nhất 1 khung giờ', true); return; }
+    try {
+      await bg('BDS_SCHED_SAVE', { schedule: s });
+      toast(s.enabled ? 'Đã lưu – tự đăng đang bật' : 'Đã lưu – tự đăng đang tắt');
+    } catch (e) { toast('Không lưu được lịch: ' + e.message, true); }
+  }
+
+  async function loadSched() {
+    const d = await chrome.storage.local.get(['bdsSchedule', 'bdsDayPlan', 'bdsSchedLog', 'bdsPosted', 'groupLists']);
+    sc.sched = Object.assign({}, DEF_SCHED, d.bdsSchedule || {});
+    sc.plan = d.bdsDayPlan || null;
+    sc.log = d.bdsSchedLog || [];
+    sc.posted = d.bdsPosted || {};
+    sc.lists = d.groupLists || [];
+    renderSchedForm();
+    renderSchedStatus();
+  }
+
+  function initSched() {
+    $('#schedAddWin').addEventListener('click', function () {
+      sc.sched.windows = readWindows().concat([{ from: '09:00', to: '10:00', on: true }]);
+      renderWindows();
+    });
+    $('#schedWindows').addEventListener('click', function (e) {
+      const b = e.target.closest('[data-w-del]');
+      if (!b) return;
+      const w = readWindows();
+      w.splice(Number(b.dataset.wDel), 1);
+      sc.sched.windows = w;
+      renderWindows();
+    });
+    $('#schedSave').addEventListener('click', saveSched);
+    $('#schedReroll').addEventListener('click', async function () {
+      try { await bg('BDS_SCHED_REROLL'); toast('Đã bốc lại giờ cho các lượt chưa chạy hôm nay'); } catch (e) { toast(e.message, true); }
+    });
+    $('#schedRunNow').addEventListener('click', async function () {
+      if (!confirm('Chạy ngay 1 lượt: lấy tin mới nhất chưa đăng và đăng Tự động vào các danh sách nhóm đã LƯU trong lịch?')) return;
+      const b = $('#schedRunNow');
+      b.disabled = true;
+      try {
+        const r = await bg('BDS_RUN_NOW');
+        toast(r.msg, !!r.skipped);
+      } catch (e) { toast('Không chạy được: ' + e.message, true); } finally { b.disabled = false; }
+    });
+    $('#schedReset').addEventListener('click', async function () {
+      const n = Object.keys(sc.posted).length;
+      if (!confirm('Đặt lại ' + n + ' tin đã đăng?\nSau khi đặt lại, các tin này có thể được đăng lại từ đầu.')) return;
+      try { await bg('BDS_RESET_POSTED'); toast('Đã đặt lại – bắt đầu lại từ đầu'); } catch (e) { toast(e.message, true); }
+    });
+    chrome.storage.onChanged.addListener(function (ch, area) {
+      if (area !== 'local') return;
+      if (ch.bdsDayPlan) sc.plan = ch.bdsDayPlan.newValue || null;
+      if (ch.bdsSchedLog) sc.log = ch.bdsSchedLog.newValue || [];
+      if (ch.bdsPosted) { sc.posted = ch.bdsPosted.newValue || {}; render(); }
+      if (ch.bdsSchedule) sc.sched = Object.assign({}, DEF_SCHED, ch.bdsSchedule.newValue || {});
+      if (ch.groupLists) { sc.lists = ch.groupLists.newValue || []; renderSchedForm(); }
+      if (ch.bdsDayPlan || ch.bdsSchedLog || ch.bdsPosted || ch.bdsSchedule) renderSchedStatus();
+    });
+    return loadSched();
+  }
+
   // ------------------------------------------------------------ khởi động
   async function init() {
     const d = await chrome.storage.local.get([PROFILE_KEY, MADE_KEY]);
     st.profile = Object.assign({}, B.DEFAULT_PROFILE, d[PROFILE_KEY] || {});
     st.made = d[MADE_KEY] || {};
     fillSettings();
+    await initSched();
     $$('[data-bds-kind]').forEach(function (b) {
       b.addEventListener('click', function () {
         st.kind = b.dataset.bdsKind;
