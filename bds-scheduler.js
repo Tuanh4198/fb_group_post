@@ -20,11 +20,11 @@
     enabled: false,
     // Khung giờ đẹp đăng tin BĐS: sáng trước giờ làm, trưa nghỉ, chiều tan tầm, tối sau ăn
     windows: [
-      { from: '06:45', to: '08:15', on: true },
-      { from: '11:15', to: '12:45', on: true },
-      { from: '16:45', to: '17:45', on: false },
-      { from: '19:30', to: '21:30', on: true },
-      { from: '21:30', to: '22:30', on: false }
+      { name: 'Sáng sớm', from: '06:45', to: '08:15', on: true },
+      { name: 'Trưa', from: '11:15', to: '12:45', on: true },
+      { name: 'Chiều', from: '16:45', to: '17:45', on: false },
+      { name: 'Tối', from: '19:30', to: '21:30', on: true },
+      { name: 'Khuya', from: '21:30', to: '22:30', on: false }
     ],
     perDay: 2,          // số lượt/ngày (mỗi lượt 1 tin)
     listIds: [],
@@ -63,19 +63,22 @@
   }
 
   /** Bốc giờ ngẫu nhiên cho một ngày: chọn ngẫu nhiên `perDay` khung trong các khung đang bật. */
-  function makePlan(sched, date) {
+  function makePlan(sched, date, afterMin) {
+    // afterMin: chỉ bốc giờ sau thời điểm này (lập lịch giữa ngày không được chạy bù các giờ đã qua)
+    const after = afterMin == null ? -1 : afterMin;
     const wins = (sched.windows || []).filter(function (w) {
       const a = toMin(w.from), b = toMin(w.to);
-      return w.on && a != null && b != null && b > a;
+      return w.on && a != null && b != null && b > a && b > after + 1;
     });
     const n = Math.max(0, Math.min(Number(sched.perDay) || 0, wins.length));
     const chosen = C.shuffle(wins).slice(0, n);
     const slots = chosen.map(function (w) {
-      const a = toMin(w.from), b = toMin(w.to);
-      return { time: fromMin(a + Math.floor(Math.random() * (b - a))), window: w.from + '–' + w.to, status: 'planned', note: '' };
+      const a = Math.max(toMin(w.from), after + 1), b = toMin(w.to);
+      return { time: fromMin(a + Math.floor(Math.random() * (b - a))), window: (w.name ? w.name + ' ' : '') + w.from + '–' + w.to, status: 'planned', note: '' };
     }).sort(function (x, y) { return toMin(x.time) - toMin(y.time); });
     return { date: date, slots: slots, sig: planSig(sched) };
   }
+  function nowMinutes() { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); }
   function planSig(sched) {
     return JSON.stringify([sched.perDay, (sched.windows || []).filter(function (w) { return w.on; }).map(function (w) { return w.from + w.to; })]);
   }
@@ -85,11 +88,11 @@
     const d = await chrome.storage.local.get(PLAN_KEY);
     let plan = d[PLAN_KEY];
     if (forceNew || !plan || plan.date !== date) {
-      plan = makePlan(sched, date);
+      plan = makePlan(sched, date, nowMinutes());
       await chrome.storage.local.set({ [PLAN_KEY]: plan });
     } else if (plan.sig !== planSig(sched)) {
       // đổi khung giờ giữa ngày: giữ lượt đã chạy, bốc lại các lượt chưa tới
-      const fresh = makePlan(sched, date);
+      const fresh = makePlan(sched, date, nowMinutes());
       const nowMin = new Date().getHours() * 60 + new Date().getMinutes();
       const kept = plan.slots.filter(function (s) { return s.status !== 'planned'; });
       const add = fresh.slots.filter(function (s) { return toMin(s.time) > nowMin; }).slice(0, Math.max(0, (Number(sched.perDay) || 0) - kept.length));
@@ -281,7 +284,7 @@
           const d = await chrome.storage.local.get(PLAN_KEY);
           const old = d[PLAN_KEY];
           const nowMin = new Date().getHours() * 60 + new Date().getMinutes();
-          const fresh = makePlan(s, C.localDate());
+          const fresh = makePlan(s, C.localDate(), nowMinutes());
           if (old && old.date === fresh.date) {
             const kept = old.slots.filter(function (x) { return x.status !== 'planned'; });
             fresh.slots = kept.concat(fresh.slots.filter(function (x) { return toMin(x.time) > nowMin; })

@@ -62,7 +62,8 @@
     st.profile = p;
     await chrome.storage.local.set({ [PROFILE_KEY]: p });
     fillSettings();
-    toast('Đã lưu cài đặt BĐS');
+    renderQrIntro();
+    toast('Đã lưu thông tin trên bài đăng');
   }
 
   // ------------------------------------------------------------ tải dữ liệu từ web (chỉ GET API công khai)
@@ -194,19 +195,27 @@
   }
 
   // ------------------------------------------------------------ tự đăng hằng ngày
-  const DEF_SCHED = {
-    enabled: false,
-    windows: [
-      { from: '06:45', to: '08:15', on: true }, { from: '11:15', to: '12:45', on: true },
-      { from: '16:45', to: '17:45', on: false }, { from: '19:30', to: '21:30', on: true },
-      { from: '21:30', to: '22:30', on: false }
-    ],
-    perDay: 2, listIds: [], maxGroups: 15, delayMin: 60, delayMax: 150
-  };
+  const DEF_WINDOWS = [
+    { name: 'Sáng sớm', from: '06:45', to: '08:15', on: true },
+    { name: 'Trưa', from: '11:15', to: '12:45', on: true },
+    { name: 'Chiều', from: '16:45', to: '17:45', on: false },
+    { name: 'Tối', from: '19:30', to: '21:30', on: true },
+    { name: 'Khuya', from: '21:30', to: '22:30', on: false }
+  ];
+  const DEF_SCHED = { enabled: false, windows: DEF_WINDOWS, perDay: 2, listIds: [], maxGroups: 15, delayMin: 60, delayMax: 150 };
   const sc = { sched: null, plan: null, log: [], posted: {}, lists: [] };
-  const SLOT_LABEL = { planned: ['Chờ tới giờ', ''], starting: ['Đang chuẩn bị', 'warn'], started: ['Đã chạy', 'ok'],
+  const SLOT_LABEL = { planned: ['Sẽ đăng', ''], starting: ['Đang chuẩn bị…', 'warn'], started: ['Đã đăng', 'ok'],
     skipped: ['Bỏ qua', 'warn'], missed: ['Lỡ giờ', 'err'], error: ['Lỗi', 'err'] };
 
+  function guessName(from) {
+    const h = parseInt(from, 10);
+    return h < 10 ? 'Sáng' : h < 14 ? 'Trưa' : h < 18 ? 'Chiều' : h < 21 ? 'Tối' : 'Khuya';
+  }
+  function hhmm(v) {
+    const m = /^(\d{1,2})[:h.](\d{2})$/.exec(String(v || '').trim());
+    if (!m || +m[1] > 23 || +m[2] > 59) return null;
+    return (m[1].length < 2 ? '0' : '') + m[1] + ':' + m[2];
+  }
   function bg(type, extra) {
     return new Promise(function (resolve, reject) {
       chrome.runtime.sendMessage(Object.assign({ type: type }, extra || {}), function (resp) {
@@ -217,132 +226,184 @@
     });
   }
 
-  function renderWindows() {
-    $('#schedWindows').innerHTML = sc.sched.windows.map(function (w, i) {
-      return '<div class="sched-win">' +
-        '<label class="check"><input type="checkbox" data-w-on="' + i + '"' + (w.on ? ' checked' : '') + '> Bật</label>' +
-        '<input type="time" data-w-from="' + i + '" value="' + esc(w.from) + '" aria-label="Từ">' +
-        '<span class="muted">đến</span>' +
-        '<input type="time" data-w-to="' + i + '" value="' + esc(w.to) + '" aria-label="Đến">' +
-        '<button type="button" class="btn" data-w-del="' + i + '" title="Xoá khung giờ">✕</button></div>';
-    }).join('');
-  }
-
-  function readWindows() {
-    return sc.sched.windows.map(function (w, i) {
-      return { on: $('[data-w-on="' + i + '"]').checked, from: $('[data-w-from="' + i + '"]').value || w.from, to: $('[data-w-to="' + i + '"]').value || w.to };
-    });
-  }
-
-  function renderSchedForm() {
+  // --- vẽ
+  function renderAuto() {
+    if (!sc.sched) return;
     const s = sc.sched;
-    $('#schedEnabled').checked = !!s.enabled;
-    renderWindows();
-    $('#schedPerDay').value = s.perDay;
-    $('#schedMaxGroups').value = s.maxGroups;
-    $('#schedDelayMin').value = s.delayMin;
-    $('#schedDelayMax').value = s.delayMax;
-    const box = $('#schedLists');
-    if (!sc.lists.length) {
-      box.innerHTML = '<div class="muted">Chưa có danh sách nhóm – tạo ở mục “Danh sách nhóm”.</div>';
-    } else {
-      box.innerHTML = sc.lists.map(function (l) {
-        return '<label class="check"><input type="checkbox" data-sched-list="' + esc(l.id) + '"' +
-          (s.listIds.indexOf(l.id) >= 0 ? ' checked' : '') + '> ' + esc(l.name) + ' <span class="muted">(' + (l.groups || []).length + ' nhóm)</span></label>';
+    const sw = $('#autoSwitch');
+    sw.setAttribute('aria-checked', String(!!s.enabled));
+    $('#autoCard').classList.toggle('is-on', !!s.enabled);
+    $('#autoState').textContent = s.enabled ? 'ĐANG BẬT' : 'ĐANG TẮT';
+    $('#autoPerDay').value = String(s.perDay);
+    if (document.activeElement !== $('#autoMaxGroups')) $('#autoMaxGroups').value = s.maxGroups;
+    if (document.activeElement !== $('#autoDelayMin')) $('#autoDelayMin').value = s.delayMin;
+    if (document.activeElement !== $('#autoDelayMax')) $('#autoDelayMax').value = s.delayMax;
+
+    $('#autoLists').innerHTML = sc.lists.length ? sc.lists.map(function (l) {
+      const on = s.listIds.indexOf(l.id) >= 0;
+      return '<button type="button" class="chip" data-list="' + esc(l.id) + '" aria-pressed="' + on + '">' +
+        '<span class="chip-name">' + esc(l.name) + '</span><span class="chip-sub">' + (l.groups || []).length + ' nhóm</span></button>';
+    }).join('') : '<span class="chip-empty">Chưa có danh sách nhóm – tạo ở mục “Danh sách nhóm” bên trái.</span>';
+
+    $('#autoWindows').innerHTML = s.windows.map(function (w, i) {
+      return '<button type="button" class="chip" data-win="' + i + '" aria-pressed="' + !!w.on + '">' +
+        '<span class="chip-name">' + esc(w.name || guessName(w.from)) + '</span><span class="chip-sub">' + esc(w.from) + ' – ' + esc(w.to) + '</span></button>';
+    }).join('');
+
+    if (!$('#autoWinEdit').contains(document.activeElement)) {
+      $('#autoWinEdit').innerHTML = s.windows.map(function (w, i) {
+        return '<div class="win-row">' +
+          '<input class="w-name" data-wn="' + i + '" value="' + esc(w.name || guessName(w.from)) + '" aria-label="Tên khung">' +
+          '<input class="w-time" data-wf="' + i + '" value="' + esc(w.from) + '" inputmode="numeric" placeholder="06:45" aria-label="Từ">' +
+          '<span class="muted">đến</span>' +
+          '<input class="w-time" data-wt="' + i + '" value="' + esc(w.to) + '" inputmode="numeric" placeholder="08:15" aria-label="Đến">' +
+          '<button type="button" class="btn" data-wdel="' + i + '" title="Xoá khung giờ">✕</button></div>';
       }).join('');
     }
+    renderAutoStatus();
   }
 
-  function renderSchedStatus() {
+  function renderAutoStatus() {
+    if (!sc.sched) return;
     const s = sc.sched;
-    const plan = sc.plan;
-    let html;
-    if (!s.enabled) html = '<b>Tự đăng đang tắt.</b>';
-    else if (!plan || plan.date !== C.localDate()) html = '<b>Lịch hôm nay</b> sẽ được bốc trong vòng 1 phút.';
-    else if (!plan.slots.length) html = '<b>Hôm nay không có lượt nào</b> – kiểm tra khung giờ đang bật và số lượt mỗi ngày.';
+    const st = $('#autoStatus');
+    const plan = sc.plan && sc.plan.date === C.localDate() ? sc.plan : null;
+    let msg = '', warn = false;
+    if (!s.enabled) msg = 'Bật công tắc để tiện ích tự đăng tin mỗi ngày.';
+    else if (!s.listIds.length) { msg = '⚠ Chưa chọn danh sách nhóm ở bước 2 – chưa đăng được.'; warn = true; }
+    else if (!s.windows.some(function (w) { return w.on; })) { msg = '⚠ Chưa chọn khung giờ nào ở bước 3.'; warn = true; }
+    else if (!plan) msg = 'Đang xếp giờ đăng hôm nay…';
     else {
-      html = '<b>Lịch hôm nay (' + C.formatDateVi(plan.date) + ')</b><ul>' + plan.slots.map(function (x) {
-        const lb = SLOT_LABEL[x.status] || [x.status, ''];
-        return '<li><b>' + esc(x.time) + '</b> <span class="muted">(khung ' + esc(x.window) + ')</span> – <span class="sched-st ' + lb[1] + '">' + lb[0] + '</span>' +
-          (x.note ? ' · ' + esc(x.note) : '') + '</li>';
-      }).join('') + '</ul>';
+      const next = plan.slots.find(function (x) { return x.status === 'planned'; });
+      if (next) msg = 'Lượt tới: ' + next.time + ' hôm nay · đăng 1 tin vào tối đa ' + s.maxGroups + ' nhóm.';
+      else msg = 'Hôm nay không còn lượt nào. Ngày mai tiện ích tự chọn giờ mới.';
     }
-    $('#schedPlan').innerHTML = html;
+    st.textContent = msg;
+    st.classList.toggle('warn', warn);
+
+    $('#autoPlan').innerHTML = s.enabled && plan && plan.slots.length ? '<div class="muted">Lịch hôm nay</div>' + plan.slots.map(function (x) {
+      const lb = SLOT_LABEL[x.status] || [x.status, ''];
+      return '<div class="plan-row"><span class="plan-time">' + esc(x.time) + '</span><span class="plan-st ' + lb[1] + '">' + lb[0] + '</span>' +
+        (x.note ? '<span class="muted">' + esc(x.note) + '</span>' : '') + '</div>';
+    }).join('') : '';
+
     const keys = Object.keys(sc.posted).sort(function (a, b) { return sc.posted[b].time - sc.posted[a].time; });
-    $('#schedPostedSum').textContent = 'Tin đã đăng (' + keys.length + ') – không đăng lại cho tới khi Đặt lại';
-    $('#schedPosted').innerHTML = keys.length ? '<ul>' + keys.map(function (k) {
+    $('#autoPostedCount').textContent = keys.length;
+    $('#autoPosted').innerHTML = keys.length ? '<ul>' + keys.map(function (k) {
       const p = sc.posted[k];
       return '<li>' + esc(C.formatTime(p.time)) + ' – ' + esc(p.title || k) + ' <span class="muted">(' + (p.groups || 0) + ' nhóm)</span></li>';
-    }).join('') + '</ul>' : '<div class="muted">Chưa có.</div>';
-    $('#schedLog').innerHTML = sc.log.length ? '<ul>' + sc.log.slice().reverse().map(function (l) {
+    }).join('') + '</ul>' : '<div class="muted">Chưa đăng tin nào.</div>';
+    $('#autoLog').innerHTML = sc.log.length ? '<ul>' + sc.log.slice().reverse().map(function (l) {
       return '<li><span class="muted">' + esc(C.formatTime(l.t)) + '</span> ' + esc(l.msg) + '</li>';
     }).join('') + '</ul>' : '<div class="muted">Chưa có.</div>';
   }
 
-  function readSched() {
-    const s = Object.assign({}, sc.sched);
-    s.enabled = $('#schedEnabled').checked;
-    s.windows = readWindows();
-    s.perDay = Math.min(10, Math.max(1, parseInt($('#schedPerDay').value, 10) || 1));
-    s.maxGroups = Math.min(50, Math.max(1, parseInt($('#schedMaxGroups').value, 10) || 15));
-    s.delayMin = Math.max(30, parseInt($('#schedDelayMin').value, 10) || 60);
-    s.delayMax = Math.max(s.delayMin, parseInt($('#schedDelayMax').value, 10) || 150);
-    s.listIds = $$('[data-sched-list]').filter(function (x) { return x.checked; }).map(function (x) { return x.dataset.schedList; });
-    return s;
+  // --- lưu (tự động sau mỗi thay đổi)
+  let saveTimer = null;
+  function saveSoon(ms) {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveAuto, ms == null ? 400 : ms);
   }
-
-  async function saveSched() {
-    const s = readSched();
-    const bad = s.windows.find(function (w) { return w.on && !(w.from < w.to); });
-    if (bad) { toast('Khung giờ ' + bad.from + '–' + bad.to + ' không hợp lệ (giờ bắt đầu phải nhỏ hơn giờ kết thúc)', true); return; }
-    if (s.enabled && !s.listIds.length) { toast('Chọn ít nhất 1 danh sách nhóm để tự đăng', true); return; }
-    if (s.enabled && !s.windows.some(function (w) { return w.on; })) { toast('Bật ít nhất 1 khung giờ', true); return; }
+  async function saveAuto() {
+    const s = sc.sched;
+    s.perDay = Math.min(5, Math.max(1, parseInt($('#autoPerDay').value, 10) || 1));
+    s.maxGroups = Math.min(50, Math.max(1, parseInt($('#autoMaxGroups').value, 10) || 15));
+    s.delayMin = Math.max(30, parseInt($('#autoDelayMin').value, 10) || 60);
+    s.delayMax = Math.max(s.delayMin, parseInt($('#autoDelayMax').value, 10) || 150);
     try {
       await bg('BDS_SCHED_SAVE', { schedule: s });
-      toast(s.enabled ? 'Đã lưu – tự đăng đang bật' : 'Đã lưu – tự đăng đang tắt');
-    } catch (e) { toast('Không lưu được lịch: ' + e.message, true); }
+      const el = $('#autoSaved');
+      el.textContent = '✓ Đã lưu';
+      setTimeout(function () { el.textContent = ''; }, 2000);
+    } catch (e) { toast('Không lưu được: ' + e.message, true); }
+    renderAuto();
   }
 
-  async function loadSched() {
+  async function loadAuto() {
     const d = await chrome.storage.local.get(['bdsSchedule', 'bdsDayPlan', 'bdsSchedLog', 'bdsPosted', 'groupLists']);
     sc.sched = Object.assign({}, DEF_SCHED, d.bdsSchedule || {});
+    sc.sched.windows = (sc.sched.windows || DEF_WINDOWS).map(function (w) { return Object.assign({ name: guessName(w.from) }, w); });
     sc.plan = d.bdsDayPlan || null;
     sc.log = d.bdsSchedLog || [];
     sc.posted = d.bdsPosted || {};
     sc.lists = d.groupLists || [];
-    renderSchedForm();
-    renderSchedStatus();
+    renderAuto();
   }
 
-  function initSched() {
-    $('#schedAddWin').addEventListener('click', function () {
-      sc.sched.windows = readWindows().concat([{ from: '09:00', to: '10:00', on: true }]);
-      renderWindows();
+  function initAuto() {
+    $('#autoSwitch').addEventListener('click', function () {
+      const s = sc.sched;
+      if (!s.enabled && !s.listIds.length) {
+        toast('Chọn ít nhất 1 danh sách nhóm ở bước 2 trước khi bật', true);
+        $('#autoLists').scrollIntoView({ block: 'center', behavior: 'smooth' });
+        return;
+      }
+      s.enabled = !s.enabled;
+      renderAuto();
+      saveSoon(0);
     });
-    $('#schedWindows').addEventListener('click', function (e) {
-      const b = e.target.closest('[data-w-del]');
+    $('#autoLists').addEventListener('click', function (e) {
+      const b = e.target.closest('[data-list]');
       if (!b) return;
-      const w = readWindows();
-      w.splice(Number(b.dataset.wDel), 1);
-      sc.sched.windows = w;
-      renderWindows();
+      const id = b.dataset.list, ids = sc.sched.listIds.slice(), i = ids.indexOf(id);
+      if (i >= 0) ids.splice(i, 1); else ids.push(id);
+      sc.sched.listIds = ids;
+      renderAuto(); saveSoon();
     });
-    $('#schedSave').addEventListener('click', saveSched);
-    $('#schedReroll').addEventListener('click', async function () {
-      try { await bg('BDS_SCHED_REROLL'); toast('Đã bốc lại giờ cho các lượt chưa chạy hôm nay'); } catch (e) { toast(e.message, true); }
+    $('#autoWindows').addEventListener('click', function (e) {
+      const b = e.target.closest('[data-win]');
+      if (!b) return;
+      const w = sc.sched.windows[Number(b.dataset.win)];
+      w.on = !w.on;
+      renderAuto(); saveSoon();
     });
-    $('#schedRunNow').addEventListener('click', async function () {
-      if (!confirm('Chạy ngay 1 lượt: lấy tin mới nhất chưa đăng và đăng Tự động vào các danh sách nhóm đã LƯU trong lịch?')) return;
-      const b = $('#schedRunNow');
+    $('#autoPerDay').addEventListener('change', function () { saveSoon(0); });
+    ['#autoMaxGroups', '#autoDelayMin', '#autoDelayMax'].forEach(function (sel) {
+      $(sel).addEventListener('change', function () { saveSoon(0); });
+    });
+    // sửa giờ từng khung (nâng cao)
+    $('#autoWinEdit').addEventListener('change', function (e) {
+      const t = e.target;
+      const i = Number(t.dataset.wn || t.dataset.wf || t.dataset.wt);
+      const w = sc.sched.windows[i];
+      if (!w) return;
+      if (t.dataset.wn != null) { w.name = t.value.trim() || guessName(w.from); }
+      else {
+        const v = hhmm(t.value);
+        if (!v) { toast('Giờ phải có dạng 24 giờ, ví dụ 06:45 hoặc 19:30', true); t.value = t.dataset.wf != null ? w.from : w.to; return; }
+        const from = t.dataset.wf != null ? v : w.from, to = t.dataset.wt != null ? v : w.to;
+        if (from >= to) { toast('Giờ bắt đầu phải sớm hơn giờ kết thúc', true); t.value = t.dataset.wf != null ? w.from : w.to; return; }
+        w.from = from; w.to = to; t.value = v;
+      }
+      saveSoon(0);
+    });
+    $('#autoWinEdit').addEventListener('click', function (e) {
+      const b = e.target.closest('[data-wdel]');
+      if (!b) return;
+      sc.sched.windows.splice(Number(b.dataset.wdel), 1);
+      $('#autoWinEdit').innerHTML = '';
+      renderAuto(); saveSoon(0);
+    });
+    $('#autoAddWin').addEventListener('click', function () {
+      sc.sched.windows.push({ name: 'Khung mới', from: '09:00', to: '10:00', on: true });
+      $('#autoWinEdit').innerHTML = '';
+      renderAuto(); saveSoon(0);
+    });
+    $('#autoReroll').addEventListener('click', async function () {
+      try { await bg('BDS_SCHED_REROLL'); toast('Đã chọn lại giờ cho các lượt chưa đăng hôm nay'); } catch (e) { toast(e.message, true); }
+    });
+    $('#autoRunNow').addEventListener('click', async function () {
+      if (!sc.sched.listIds.length) { toast('Chọn danh sách nhóm ở bước 2 trước', true); return; }
+      if (!confirm('Đăng ngay 1 tin mới nhất chưa đăng vào các nhóm đã chọn (chế độ Tự động)?')) return;
+      const b = $('#autoRunNow');
       b.disabled = true;
-      try {
-        const r = await bg('BDS_RUN_NOW');
-        toast(r.msg, !!r.skipped);
-      } catch (e) { toast('Không chạy được: ' + e.message, true); } finally { b.disabled = false; }
+      try { const r = await bg('BDS_RUN_NOW'); toast(r.msg, !!r.skipped); }
+      catch (e) { toast('Không chạy được: ' + e.message, true); }
+      finally { b.disabled = false; }
     });
-    $('#schedReset').addEventListener('click', async function () {
+    $('#autoReset').addEventListener('click', async function () {
       const n = Object.keys(sc.posted).length;
-      if (!confirm('Đặt lại ' + n + ' tin đã đăng?\nSau khi đặt lại, các tin này có thể được đăng lại từ đầu.')) return;
+      if (!confirm('Đặt lại ' + n + ' tin đã đăng?\nCác tin này sẽ được coi là chưa đăng và có thể được đăng lại.')) return;
       try { await bg('BDS_RESET_POSTED'); toast('Đã đặt lại – bắt đầu lại từ đầu'); } catch (e) { toast(e.message, true); }
     });
     chrome.storage.onChanged.addListener(function (ch, area) {
@@ -350,11 +411,35 @@
       if (ch.bdsDayPlan) sc.plan = ch.bdsDayPlan.newValue || null;
       if (ch.bdsSchedLog) sc.log = ch.bdsSchedLog.newValue || [];
       if (ch.bdsPosted) { sc.posted = ch.bdsPosted.newValue || {}; render(); }
-      if (ch.bdsSchedule) sc.sched = Object.assign({}, DEF_SCHED, ch.bdsSchedule.newValue || {});
-      if (ch.groupLists) { sc.lists = ch.groupLists.newValue || []; renderSchedForm(); }
-      if (ch.bdsDayPlan || ch.bdsSchedLog || ch.bdsPosted || ch.bdsSchedule) renderSchedStatus();
+      if (ch.groupLists) { sc.lists = ch.groupLists.newValue || []; renderAuto(); }
+      if (ch.bdsDayPlan || ch.bdsSchedLog || ch.bdsPosted) renderAutoStatus();
     });
-    return loadSched();
+    setInterval(renderAutoStatus, 60000);
+    return loadAuto();
+  }
+
+  // ------------------------------------------------------------ QR giới thiệu web
+  let qrIntro = null;
+  async function renderQrIntro() {
+    try {
+      qrIntro = await window.FBGPBdsBuild.introQr(st.profile, 'print');
+      $('#qrIntroImg').src = qrIntro.image.dataUrl;
+      $('#qrIntroUrl').textContent = qrIntro.url;
+    } catch (e) { $('#qrIntroUrl').textContent = 'Không tạo được ảnh QR: ' + e.message; }
+  }
+  function initQrIntro() {
+    $('#qrIntroDownload').addEventListener('click', function () {
+      if (!qrIntro) return;
+      const a = document.createElement('a');
+      a.href = qrIntro.image.dataUrl;
+      a.download = 'ma-qr-' + B.siteHost(st.profile.siteUrl).replace(/\W+/g, '-') + '.jpg';
+      document.body.appendChild(a); a.click(); a.remove();
+    });
+    $('#qrIntroCopy').addEventListener('click', async function () {
+      if (!qrIntro) return;
+      try { await navigator.clipboard.writeText(qrIntro.url); toast('Đã sao chép link'); } catch (e) { toast('Không sao chép được', true); }
+    });
+    return renderQrIntro();
   }
 
   // ------------------------------------------------------------ khởi động
@@ -363,7 +448,8 @@
     st.profile = Object.assign({}, B.DEFAULT_PROFILE, d[PROFILE_KEY] || {});
     st.made = d[MADE_KEY] || {};
     fillSettings();
-    await initSched();
+    await initAuto();
+    initQrIntro();
     $$('[data-bds-kind]').forEach(function (b) {
       b.addEventListener('click', function () {
         st.kind = b.dataset.bdsKind;

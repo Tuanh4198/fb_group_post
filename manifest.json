@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "BĐS Poster – Đăng tin nhadathd.com vào nhóm Facebook",
   "short_name": "BĐS Poster",
-  "version": "1.2.3.2",
+  "version": "1.2.3.3",
   "description": "Bản riêng cho BĐS: lấy tin từ nhadathd.com, soạn bài, đóng dấu tên miền lên ảnh, thêm thẻ QR, đăng nhóm Facebook và bình luận link kèm UTM.",
   "minimum_chrome_version": "116",
   "permissions": [
