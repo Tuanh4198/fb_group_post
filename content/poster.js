@@ -583,7 +583,101 @@
     return found ? 'pending_approval' : 'success';
   }
 
+  // ---------------- BĐS: bình luận đầu kèm link ----------------
+  function snippetOf(text) {
+    // dòng đầu có chữ (bỏ emoji/ký hiệu) – Facebook luôn hiện dòng đầu, kể cả khi rút gọn "Xem thêm"
+    const first = String(text || '').split(/\n/).map(function (l) { return l.trim(); }).find(function (l) { return norm(l).length >= 8; }) || '';
+    return norm(first).replace(/[^\p{L}\p{N}]/gu, '').slice(0, 40);
+  }
+
+  function findOwnPostArticle(snip) {
+    if (!snip) return null;
+    const arts = qsaMulti(document, SEL.feedArticle || ['[role="article"]']).filter(function (a) {
+      // bỏ khung bình luận lồng bên trong bài
+      return isVisible(a) && !(a.parentElement && a.parentElement.closest('[role="article"]'));
+    });
+    return arts.find(function (a) {
+      return norm(textOf(a)).replace(/[^\p{L}\p{N}]/gu, '').indexOf(snip) >= 0;
+    }) || null;
+  }
+
+  function isCommentBox(el) {
+    if (!el || !isVisible(el)) return false;
+    const lbl = (el.getAttribute('aria-label') || '') + ' ' + (el.getAttribute('aria-placeholder') || '') + ' ' + (el.getAttribute('placeholder') || '');
+    return matchesAny(lbl, SEL.commentBoxPatterns || []) && !matchesAny(lbl, SEL.commentBoxExcludePatterns || []);
+  }
+
+  function findCommentBox(root) {
+    return qsaMulti(root, ['div[contenteditable="true"][role="textbox"]', '[contenteditable="true"]']).find(isCommentBox) || null;
+  }
+
+  function findCommentButton(root) {
+    const c = SEL.commentButton || { selectors: [], patterns: [] };
+    return qsaMulti(root, c.selectors).find(function (el) {
+      return isVisible(el) && (matchesAny(labelOf(el), c.patterns) || matchesAny(textOf(el), c.patterns));
+    }) || null;
+  }
+
+  /** Sau khi bài đã đăng (không chờ duyệt): tìm bài trong bảng tin và bình luận link. Không bao giờ ném lỗi. */
+  async function postFirstComment(job) {
+    try {
+      const speed = Math.max(FBGP.config.speed, 0.05);
+      const snip = snippetOf(job.text);
+      if (!snip) return '💬 Không bình luận: bài không có chữ để nhận diện';
+      try { globalThis.scrollTo(0, 0); } catch (e) { /* */ }
+      await human(1500, 3000);
+      const art = await waitFor(function () { checkBlocked(); return findOwnPostArticle(snip); }, (T.findOwnPost || 25000) * speed, 600);
+      if (!art) return '💬 Chưa bình luận: không thấy bài vừa đăng trong bảng tin';
+      try { art.scrollIntoView({ block: 'center' }); } catch (e) { /* */ }
+      await human();
+
+      let box = findCommentBox(art);
+      let openedDialog = null;
+      if (!box) {
+        const before = qsaMulti(document, SEL.dialog).filter(isVisible).length;
+        const btn = findCommentButton(art);
+        if (!btn) return '💬 Chưa bình luận: không thấy nút Bình luận';
+        clickEl(btn);
+        box = await waitFor(function () {
+          const dlgs = qsaMulti(document, SEL.dialog).filter(isVisible);
+          if (dlgs.length > before) openedDialog = dlgs[dlgs.length - 1];
+          return findCommentBox(openedDialog || art) || (openedDialog ? null : findCommentBox(document));
+        }, (T.commentBox || 12000) * speed, 300);
+      }
+      if (!box) return '💬 Chưa bình luận: không thấy ô bình luận';
+      await human();
+      await insertText(box, job.comment);
+      await human(500, 1200);
+      pressEnter(box, false);
+      const sent = await waitFor(function () { return !norm(editorText(box)) || !box.isConnected; }, (T.commentSent || 15000) * speed, 400);
+      if (openedDialog && openedDialog.isConnected) {
+        await human(800, 1500);
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true }));
+      }
+      return sent ? '💬 Đã bình luận link' : '💬 Đã điền bình luận nhưng chưa chắc đã gửi';
+    } catch (e) {
+      if (e instanceof FBGPError && e.stop) throw e;
+      return '💬 Chưa bình luận: ' + (e && e.message ? e.message : String(e)).slice(0, 120);
+    }
+  }
+  FBGP.postFirstComment = postFirstComment;
+
   // ---------------- quy trình đăng ----------------
+  async function withComment(job, result) {
+    if (!job.comment) return result;
+    if (result.status !== 'success') { result.comment = '💬 Không bình luận vì bài chờ duyệt'; return result; }
+    removeBanner();
+    try {
+      result.comment = await postFirstComment(job);
+    } catch (e) {
+      // bị Facebook chặn khi đang bình luận: bài đã đăng thành công, nhưng dừng chiến dịch
+      result.comment = '💬 Dừng bình luận: ' + (e && e.message ? e.message : String(e));
+      result.error = result.comment;
+      result.stop = true;
+    }
+    return result;
+  }
+
   async function runJob(job, getImage) {
     // 0. đăng nhập?
     if (qsaMulti(document, SEL.loginIndicators).some(isVisible)) {
@@ -650,7 +744,7 @@
         checkBlocked();
         throw new FBGPError('Đã bấm Đăng nhưng hộp thoại không đóng – có thể Facebook báo lỗi');
       }
-      return { status: await detectOutcome(pendingBefore), method: method };
+      return withComment(job, { status: await detectOutcome(pendingBefore), method: method });
     }
 
     // 4b. bán tự động: chờ người dùng bấm Đăng
@@ -674,7 +768,7 @@
       if (skipped) return { status: 'skipped', error: 'Bạn đã chọn bỏ qua nhóm này' };
       if (!done) throw new FBGPError('Hết thời gian chờ bạn bấm Đăng (5 phút)');
       if (!clickedPost) return { status: 'skipped', error: 'Hộp thoại đã đóng mà không bấm Đăng' };
-      return { status: await detectOutcome(pendingBefore), method: method };
+      return withComment(job, { status: await detectOutcome(pendingBefore), method: method });
     } finally {
       document.removeEventListener('click', onClick, true);
       removeBanner();

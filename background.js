@@ -1,9 +1,10 @@
 /* Service worker: điều phối hàng đợi đăng bài.
  * Trạng thái lưu trong chrome.storage.local["runState"] để sống sót khi worker bị tắt. */
-importScripts('lib/common.js', 'lib/db.js', 'lib/ai.js');
+importScripts('lib/common.js', 'lib/db.js', 'lib/ai.js', 'lib/bds.js');
 
 const C = self.FBGPCommon;
 const AI = self.FBGPAI;
+const BDS = self.FBGPBds;
 const STATE_KEY = 'runState';
 const HISTORY_KEY = 'history';
 const HISTORY_MAX = 300;
@@ -471,6 +472,25 @@ async function recordPosted(groupId, text) {
   await chrome.storage.local.set({ [POSTLOG_KEY]: log });
 }
 
+// ---------------------------------------------------------------- BĐS: bình luận đầu kèm link UTM
+/** Thông tin BĐS gắn với bài mẫu tạo từ tin nhadathd.com (null nếu là bài thường). */
+function bdsMeta(tpl) {
+  const b = tpl && tpl.bds;
+  if (!b || !b.path || !b.siteUrl || b.firstComment === false) return null;
+  return { kind: b.kind === 'article' ? 'article' : 'listing', siteUrl: String(b.siteUrl), path: String(b.path),
+    slug: String(b.slug || ''), comment: String(b.comment || BDS.commentSpin(b.kind)) };
+}
+
+/** Bình luận cho từng nhóm: link có utm_campaign = nhóm, utm_content = tin. */
+function commentFor(s, item) {
+  const b = s.config && s.config.bds;
+  if (!b) return '';
+  try {
+    const url = BDS.utmUrl(b.siteUrl, b.path, { campaign: BDS.groupCampaign(item), content: b.slug });
+    return BDS.fillLink(C.resolveSpintax(b.comment), url);
+  } catch (e) { return ''; }
+}
+
 // ---------------------------------------------------------------- vòng đời chiến dịch
 async function startCampaign(cfg) {
   const cur = await getState();
@@ -539,7 +559,8 @@ async function startCampaign(cfg) {
       postKind: cfg.postKind === 'daily' ? 'daily' : 'template',
       cycleMode: cfg.cycleMode === 'all' ? 'all' : 'day',
       variants: contentSource === 'variants' ? variants : [],
-      aiStats: cfg.aiStats || null
+      aiStats: cfg.aiStats || null,
+      bds: bdsMeta(tpl)
     },
     items: groups.map(function (g, i) {
       const it = { id: g.id, url: g.url, note: g.note || '', list: g.list || '',
@@ -610,7 +631,7 @@ async function step() {
     });
     const cfg = s.config;
     const item = s.items[idx];
-    const budget = (cfg.mode === 'semi' ? 7 : 4) * 60000 + (cfg.imageIds || []).length * 20000;
+    const budget = (cfg.mode === 'semi' ? 7 : 4) * 60000 + (cfg.imageIds || []).length * 20000 + (cfg.bds ? 90000 : 0);
     await chrome.alarms.create(ALARM_WATCHDOG, { when: Date.now() + budget });
 
     const content = contentFor(s, idx);
@@ -648,6 +669,7 @@ async function step() {
       token: tk,
       text: text,
       imageIds: cfg.imageIds,
+      comment: commentFor(st2, item),
       mode: cfg.mode,
       progress: { index: idx + 1, total: st2.items.length }
     });
@@ -673,6 +695,7 @@ async function handleResult(msg) {
     if (it) {
       it.status = status;
       it.error = msg.error || '';
+      if (msg.comment) it.sourceNote = (it.sourceNote ? it.sourceNote + ' · ' : '') + String(msg.comment).slice(0, 200);
       it.time = Date.now();
     }
     st.token = null;

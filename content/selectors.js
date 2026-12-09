@@ -94,8 +94,23 @@ globalThis.FBGP_SELECTORS = {
   // Thẻ bài đang chờ duyệt trong bảng tin nhóm (ảnh chụp: "Your post is pending / … awaiting admin approval")
   pendingCardContainers: ['[role="article"]', '[role="feed"] > div', '[data-pagelet*="GroupFeed"]'],
 
+  // ---- BĐS: bình luận đầu kèm link sau khi đăng ----
+  // Nút "Bình luận" dưới bài
+  commentButton: {
+    selectors: ['[role="button"]', 'div[aria-label]', 'span'],
+    patterns: [/^bình luận$/i, /^viết bình luận/i, /^comment$/i, /^leave a comment/i, /^write a comment/i]
+  },
+  // aria-label / placeholder của ô bình luận
+  commentBoxPatterns: [/bình luận/i, /comment/i],
+  commentBoxExcludePatterns: [/trả lời/i, /reply/i],
+  // Khung chứa một bài trong bảng tin nhóm
+  feedArticle: ['[role="feed"] [role="article"]', '[role="article"]', '[data-pagelet*="FeedUnit"]'],
+
   // Thời gian (ms)
   timing: {
+    findOwnPost: 25000,      // BĐS: chờ bài vừa đăng hiện trong bảng tin
+    commentBox: 12000,       // BĐS: chờ ô bình luận
+    commentSent: 15000,      // BĐS: chờ bình luận được gửi
     humanMin: 300,           // nghỉ ngẫu nhiên giữa các thao tác
     humanMax: 1200,
     findComposer: 25000,     // chờ ô "Bạn viết gì đi..."

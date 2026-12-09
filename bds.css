@@ -1,0 +1,53 @@
+/* Bản BĐS: màu thương hiệu nhadathd.com (xanh lá + nâu) để dễ phân biệt với bản chính. */
+:root {
+  --primary: #2e5233;
+  --primary-hover: #24412a;
+  --primary-text: #2e5233;
+  --primary-soft: #e8efe6;
+  --primary-line: #b9ccb6;
+  --bds-brown: #8f5e12;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --primary: #3f7047;
+    --primary-hover: #4b8255;
+    --primary-text: #9fd1a7;
+    --primary-soft: #16281a;
+    --primary-line: #2d5234;
+    --bds-brown: #d29a45;
+  }
+}
+.brand-mark.bds-mark { background: #f7f7f2; overflow: hidden; }
+.brand-mark.bds-mark img { width: 32px; height: 32px; display: block; }
+
+#tab-bds .card + .card { margin-top: var(--s-4); }
+.bds-toolbar { margin-bottom: var(--s-3); }
+.bds-toolbar > .row { flex-wrap: nowrap; }
+.bds-toolbar input[type=search] { width: 280px; min-width: 0; margin: 0; }
+.bds-status { margin: 0 0 var(--s-3); min-height: 1.2em; }
+.bds-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: var(--s-3); }
+.bds-empty { color: var(--muted); padding: var(--s-6) 0; text-align: center; grid-column: 1 / -1; }
+.bds-item {
+  display: grid; grid-template-columns: 112px 1fr; gap: var(--s-3);
+  border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--s-2); background: var(--surface);
+}
+.bds-item.is-made { border-color: var(--primary-line); background: var(--primary-soft); }
+.bds-thumb {
+  width: 112px; height: 84px; border-radius: var(--r-sm); object-fit: cover; background: var(--surface-2);
+  display: block;
+}
+.bds-body { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.bds-title { font-weight: 600; font-size: var(--fs-sm); line-height: 1.35;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.bds-facts { font-size: var(--fs-sm); color: var(--bds-brown); font-weight: 600; }
+.bds-meta { font-size: var(--fs-xs); color: var(--muted); }
+.bds-actions { display: flex; gap: var(--s-2); flex-wrap: wrap; margin-top: auto; }
+.bds-actions .btn { padding: 4px 10px; min-height: 30px; font-size: var(--fs-sm); }
+.bds-made { font-size: var(--fs-xs); color: var(--primary-text); font-weight: 600; }
+.bds-pager { margin-top: var(--s-4); justify-content: center; }
+.bds-settings summary { cursor: pointer; list-style: revert; }
+.bds-settings[open] summary { margin-bottom: var(--s-4); }
+.bds-checks { display: flex; flex-direction: column; gap: var(--s-1); margin: var(--s-2) 0 var(--s-4); }
+.bds-tips .note { margin: 0; }
+.bds-progress { font-size: var(--fs-xs); color: var(--muted); }
+@media (max-width: 720px) { #tab-bds .grid-2 { grid-template-columns: 1fr; } }

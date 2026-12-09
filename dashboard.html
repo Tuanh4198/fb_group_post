@@ -2,11 +2,12 @@
 <html lang="vi">
 <head>
   <meta charset="utf-8">
-  <title>FB Group Poster – Bảng điều khiển</title>
+  <title>BĐS Poster – nhadathd.com</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <link rel="icon" href="icons/icon32.png">
   <link rel="stylesheet" href="dashboard.css">
+  <link rel="stylesheet" href="bds.css">
 </head>
 <body>
   <!-- Bộ biểu tượng SVG dùng chung (không tải ngoài) -->
@@ -34,21 +35,21 @@
     <symbol id="i-image" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="M20.5 16l-5-5-9 8.5"/></symbol>
     <symbol id="i-forward" viewBox="0 0 24 24"><path d="M4 6l7 6-7 6zM13 6l7 6-7 6z"/></symbol>
     <symbol id="i-reset" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4.5h4.5"/></symbol>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M3.5 11 12 4l8.5 7"/><path d="M6 9.5V20h12V9.5M10 20v-5h4v5"/></symbol>
     <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
   </svg>
 
   <aside class="sidebar">
     <div class="brand">
-      <span class="brand-mark" aria-hidden="true">
-        <svg viewBox="0 0 32 32"><rect x="5" y="7" width="14" height="4" rx="2"/><rect x="9" y="14" width="18" height="4" rx="2"/><rect x="5" y="21" width="11" height="4" rx="2"/></svg>
-      </span>
+      <span class="brand-mark bds-mark" aria-hidden="true"><img src="icons/bds-logo.png" alt=""></span>
       <div>
-        <div class="brand-name">FB Group Poster</div>
-        <div class="brand-sub">Đăng tin tuyển dụng vào nhóm</div>
+        <div class="brand-name">BĐS Poster</div>
+        <div class="brand-sub">nhadathd.com → nhóm Facebook</div>
       </div>
     </div>
     <nav id="nav" aria-label="Mục chính">
-      <button data-tab="templates" class="active"><svg class="i" aria-hidden="true"><use href="#i-doc"/></svg><span>Bài viết mẫu</span></button>
+      <button data-tab="bds" class="active"><svg class="i" aria-hidden="true"><use href="#i-home"/></svg><span>Tin BĐS</span></button>
+      <button data-tab="templates"><svg class="i" aria-hidden="true"><use href="#i-doc"/></svg><span>Bài viết mẫu</span></button>
       <button data-tab="groups"><svg class="i" aria-hidden="true"><use href="#i-users"/></svg><span>Danh sách nhóm</span></button>
       <button data-tab="campaign"><svg class="i" aria-hidden="true"><use href="#i-send"/></svg><span>Chiến dịch đăng</span> <span id="navRunBadge" class="nav-badge hidden" title="Đang chạy">●</span></button>
       <button data-tab="history"><svg class="i" aria-hidden="true"><use href="#i-clock"/></svg><span>Lịch sử</span></button>
@@ -63,8 +64,63 @@
   </aside>
 
   <main>
+    <!-- =========================== TIN BĐS (nhadathd.com) =========================== -->
+    <section id="tab-bds" class="tab active">
+      <header class="page-head">
+        <div class="page-title">
+          <h1>Tin BĐS từ web</h1>
+          <p class="page-sub">Lấy tin đã duyệt trên web, tạo bài mẫu có ảnh đóng dấu tên miền, thẻ QR và bình luận link theo từng nhóm.</p>
+        </div>
+      </header>
+
+      <div class="card">
+        <div class="row between wrap bds-toolbar">
+          <div class="seg" role="group" aria-label="Nguồn">
+            <button type="button" class="seg-btn" data-bds-kind="listing" aria-pressed="true">Tin rao</button>
+            <button type="button" class="seg-btn" data-bds-kind="article" aria-pressed="false">Bài viết</button>
+          </div>
+          <div class="row gap wrap">
+            <input id="bdsSearch" type="search" placeholder="Tìm theo tiêu đề, địa chỉ…" aria-label="Tìm tin">
+            <button type="button" id="bdsLoad" class="btn primary">⟳ Tải tin</button>
+          </div>
+        </div>
+        <div id="bdsStatus" class="hint bds-status"></div>
+        <div id="bdsList" class="bds-list"></div>
+        <div class="row gap bds-pager">
+          <button type="button" id="bdsPrev" class="btn" disabled>‹ Trang trước</button>
+          <span id="bdsPage" class="muted"></span>
+          <button type="button" id="bdsNext" class="btn" disabled>Trang sau ›</button>
+        </div>
+      </div>
+
+      <details class="card bds-settings" id="bdsSettingsBox">
+        <summary class="card-title">Cài đặt bài BĐS</summary>
+        <div class="grid-2">
+          <label>Địa chỉ web<input id="bdsSiteUrl" type="url" spellcheck="false" placeholder="https://nhadathd.com"></label>
+          <label>Tên văn phòng (in trên thẻ QR)<input id="bdsOffice" type="text"></label>
+          <label>Tên người liên hệ<input id="bdsAgent" type="text"></label>
+          <label>Hashtag<input id="bdsTags" type="text" spellcheck="false"></label>
+          <label>Số điện thoại<input id="bdsPhone" type="tel"></label>
+          <label>Zalo<input id="bdsZalo" type="tel"></label>
+          <label>Số ảnh tin tối đa (chưa tính thẻ QR)<input id="bdsMaxImages" type="number" min="1" max="9"></label>
+        </div>
+        <div class="bds-checks">
+          <label class="check"><input type="checkbox" id="bdsDomainInBody"> Ghi “Xem thêm ảnh, sổ, vị trí … tại nhadathd.com” trong thân bài (không có link)</label>
+          <label class="check"><input type="checkbox" id="bdsWatermark"> Đóng dấu tên miền ở góc mỗi ảnh</label>
+          <label class="check"><input type="checkbox" id="bdsQrCard"> Thêm thẻ QR (logo, tên miền, SĐT/Zalo) làm ảnh cuối album</label>
+          <label class="check"><input type="checkbox" id="bdsFirstComment"> Tự bình luận đầu kèm link có UTM theo từng nhóm sau khi đăng</label>
+        </div>
+        <div class="hint">Link bình luận có dạng <code>…/nha-dat/&lt;tin&gt;?utm_source=facebook&amp;utm_medium=group&amp;utm_campaign=fbg-&lt;ghi chú nhóm&gt;</code>. Đặt ghi chú cho nhóm ở mục Danh sách nhóm để GA4 hiện tên nhóm dễ đọc. Bài chờ duyệt thì không bình luận được.</div>
+        <div class="row gap"><button type="button" id="bdsSaveSettings" class="btn primary">💾 Lưu cài đặt</button></div>
+      </details>
+
+      <div class="card bds-tips">
+        <p class="note"><svg class="i" aria-hidden="true"><use href="#i-alert"/></svg><span>Đăng tự động vi phạm điều khoản Facebook. Tuần đầu nên chạy <b>Bán tự động</b>, dưới <b>20 nhóm/ngày</b>, chờ 60–150 giây giữa 2 nhóm.</span></p>
+      </div>
+    </section>
+
     <!-- =========================== BÀI VIẾT MẪU =========================== -->
-    <section id="tab-templates" class="tab active">
+    <section id="tab-templates" class="tab">
       <header class="page-head">
         <div class="page-title">
           <h1>Bài viết mẫu</h1>
@@ -494,6 +550,9 @@
   <script src="lib/common.js"></script>
   <script src="lib/db.js"></script>
   <script src="lib/ai.js"></script>
+  <script src="lib/bds.js"></script>
+  <script src="lib/qrcode.js"></script>
   <script src="dashboard.js"></script>
+  <script src="bds-dashboard.js"></script>
 </body>
 </html>
