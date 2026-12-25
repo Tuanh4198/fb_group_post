@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Tiện ích FB – Đăng nhóm, tìm nhóm, kết bạn, lọc bạn bè",
   "short_name": "Tiện ích FB",
-  "version": "1.8.7",
+  "version": "1.8.11",
   "description": "Đăng bài nhóm (spintax, ảnh, AI), tìm & tham gia nhóm, dọn nhóm, kết bạn từ Google Sheet, lọc & huỷ kết bạn, quản lý lời mời.",
   "minimum_chrome_version": "116",
   "permissions": [

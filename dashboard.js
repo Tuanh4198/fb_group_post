@@ -2380,8 +2380,8 @@
     $('#aiModel').value = S.aiSettings.model || '';
     $('#aiTimeout').value = String(S.aiSettings.timeoutSec || AI.DEFAULT_TIMEOUT_SEC);
     const ms = S.aiSettings.models || [];
-    $('#aiModelList').innerHTML = ['auto'].concat(ms.filter(function (m) { return m !== 'auto'; })).map(function (m) { return '<option value="' + esc(m) + '"></option>'; }).join('');
-    if (S.aiSettings.model && S.aiSettings.model !== 'auto') $('details.adv', $('#tab-ai')).open = true;
+    $('#aiModelList').innerHTML = [AI.DEFAULT_MODEL, 'auto'].concat(ms.filter(function (m) { return m !== 'auto' && m !== AI.DEFAULT_MODEL; })).map(function (m) { return '<option value="' + esc(m) + '"></option>'; }).join('');
+    if (S.aiSettings.model && S.aiSettings.model !== AI.DEFAULT_MODEL) $('details.adv', $('#tab-ai')).open = true;
   }
   /** Đọc form; địa chỉ được chuẩn hoá (bỏ "/" cuối, thêm /v1). Ném lỗi nếu địa chỉ sai. */
   function readAiForm() {
@@ -2433,9 +2433,9 @@
       aiStatus('⏳ Đang tải danh sách model từ ' + f.baseUrl + '…');
       const models = await AI.listModels({ baseUrl: f.baseUrl, apiKey: f.key, timeoutSec: f.timeoutSec });
       const names = models.map(function (m) { return m.name; });
-      $('#aiModelList').innerHTML = ['auto'].concat(names.filter(function (m) { return m !== 'auto'; })).map(function (m) { return '<option value="' + esc(m) + '"></option>'; }).join('');
+      $('#aiModelList').innerHTML = [AI.DEFAULT_MODEL, 'auto'].concat(names.filter(function (m) { return m !== 'auto' && m !== AI.DEFAULT_MODEL; })).map(function (m) { return '<option value="' + esc(m) + '"></option>'; }).join('');
       await saveAiSettings(names);
-      aiStatus('✅ Tìm thấy ' + models.length + ' model/combo – gõ vào ô để chọn. Đang dùng: ' + (f.model || 'auto (OmniRoute tự chọn)') + '.', 'ok');
+      aiStatus('✅ Tìm thấy ' + models.length + ' model/combo – gõ vào ô để chọn. Đang dùng: ' + (f.model || AI.DEFAULT_MODEL + ' (mặc định)') + '.', 'ok');
     } catch (err) {
       aiStatus('❌ ' + err.message, 'bad');
     } finally { btn.disabled = false; }
@@ -2453,7 +2453,7 @@
       aiStatus('⏳ Đang kiểm tra ' + f.baseUrl + '…');
       const r = await AI.testConnection({ baseUrl: f.baseUrl, apiKey: f.key, model: f.model, timeoutSec: f.timeoutSec });
       await saveAiSettings();
-      aiStatus('✅ Kết nối OK – ' + (f.model ? '“' + r.model + '”' : 'auto (OmniRoute tự chọn model)') + ' trả lời “' + r.reply + '”. Đã lưu cài đặt.', 'ok');
+      aiStatus('✅ Kết nối OK – ' + (f.model ? '“' + r.model + '”' : AI.DEFAULT_MODEL + ' (mặc định)') + ' trả lời “' + r.reply + '”. Đã lưu cài đặt.', 'ok');
     } catch (err) {
       aiStatus('❌ ' + err.message, 'bad');
     } finally { btn.disabled = false; }
@@ -2467,7 +2467,7 @@
       const pr = await perm;
       await saveAiSettings();
       if (!pr.ok) { aiStatus('⚠️ Đã lưu, nhưng ' + pr.error, 'bad'); return; }
-      aiStatus('✅ Đã lưu cài đặt AI · model: ' + (S.aiSettings.model || 'auto (OmniRoute tự chọn)'), 'ok');
+      aiStatus('✅ Đã lưu cài đặt AI · model: ' + (S.aiSettings.model || AI.DEFAULT_MODEL + ' (mặc định)'), 'ok');
     } catch (err) { aiStatus('❌ ' + err.message, 'bad'); }
     updateCampaignSummary();
     }, 'Đang lưu…');

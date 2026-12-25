@@ -1231,25 +1231,22 @@
         </div>
       </header>
       <div class="card narrow">
-        <p class="lead">Tiện ích gọi AI qua <b>OmniRoute</b> – cổng AI tương thích OpenAI chạy trên máy này hoặc máy chủ của bạn. OmniRoute tự chọn model phù hợp – bạn chỉ cần nhập địa chỉ (và API key nếu có).</p>
+        <p class="lead">Nhập địa chỉ OmniRoute và API key.</p>
         <label>Địa chỉ OmniRoute
           <input id="aiBase" type="text" spellcheck="false" autocomplete="off" placeholder="http://localhost:20128/v1">
         </label>
-        <div class="hint">Mặc định <b>http://localhost:20128/v1</b> (OmniRoute trên máy này). Dùng bản tự host thì nhập tên miền, ví dụ <b>https://ai.ten-mien.com/v1</b> – thiếu <b>/v1</b> tiện ích tự thêm. Lần đầu lưu hoặc kiểm tra, Chrome sẽ hỏi quyền truy cập địa chỉ này: chọn <b>Cho phép</b>.</div>
         <label>API key (không bắt buộc)
           <span class="row gap key-row">
             <input id="aiKey" type="password" autocomplete="off" spellcheck="false" placeholder="Để trống nếu OmniRoute không yêu cầu key">
             <button type="button" id="aiKeyToggle" class="btn" title="Hiện/ẩn key"><svg class="i" aria-hidden="true"><use href="#i-eye"/></svg>Hiện</button>
           </span>
         </label>
-        <div class="hint">Lấy ở trang quản trị OmniRoute → <b>API Keys</b>. Key <b>chỉ lưu trên máy này</b>, <b>không</b> nằm trong file sao lưu JSON.</div>
-        <div class="hint ai-auto"><svg class="i" aria-hidden="true"><use href="#i-spark"/></svg><span>Không cần chọn model: tiện ích gửi model <b>auto</b>, OmniRoute tự chọn và tự xoay tua model/nhà cung cấp còn quota.</span></div>
         <details class="adv">
           <summary><svg class="i chev" aria-hidden="true"><use href="#i-chev"/></svg>Nâng cao: model riêng, thời gian chờ</summary>
           <div class="adv-body">
-            <label>Model hoặc combo riêng (để trống = auto)
+            <label>Model hoặc combo riêng (để trống = chung)
               <span class="row gap key-row">
-                <input id="aiModel" type="text" list="aiModelList" spellcheck="false" autocomplete="off" placeholder="auto">
+                <input id="aiModel" type="text" list="aiModelList" spellcheck="false" autocomplete="off" placeholder="chung">
                 <button type="button" id="aiLoadModels" class="btn"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg>Tải danh sách</button>
               </span>
               <datalist id="aiModelList"></datalist>

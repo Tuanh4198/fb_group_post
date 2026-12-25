@@ -186,6 +186,7 @@
   const DISMISS_KEY = 'fbgp.dockDismissed';
   let dismissed = {};
   try { dismissed = JSON.parse(localStorage.getItem(DISMISS_KEY) || '{}') || {}; } catch (e) { dismissed = {}; }
+  const mismatchSince = {};
   function saveDismissed() { try { localStorage.setItem(DISMISS_KEY, JSON.stringify(dismissed)); } catch (e) { /* bỏ qua */ } }
   function runKey(r) { return (r.dataset.dockTab || '') + '|' + (r.dataset.tlRunbar || r.id || ''); }
   function runStatus(r) {
@@ -213,9 +214,22 @@
       ctl.appendChild(b);
     }
     const k = runKey(r);
-    if (!fin) { if (k in dismissed) { delete dismissed[k]; saveDismissed(); } r.classList.remove('dock-dismissed'); return; }
-    // lượt mới đã xong khi bảng điều khiển đóng: chữ khác -> hiện lại
-    if (k in dismissed && dismissed[k] !== '1' && dismissed[k] !== runSig(r)) { delete dismissed[k]; saveDismissed(); }
+    if (!fin) {
+      // chỉ hiện lại khi có lượt MỚI đang chạy; lúc trang vừa mở trạng thái còn trống -> giữ nguyên đã đóng
+      const st = runStatus(r);
+      if (st === 'running' || st === 'paused') { if (k in dismissed) { delete dismissed[k]; saveDismissed(); } r.classList.remove('dock-dismissed'); }
+      else r.classList.toggle('dock-dismissed', k in dismissed);
+      return;
+    }
+    // lượt mới đã xong khi bảng điều khiển đóng: chữ khác hẳn -> hiện lại. Lúc mới mở trang chữ còn đang tải
+    // (chưa đúng nội dung) nên chỉ coi là lượt khác khi chữ khác liên tục trên 5 giây.
+    if (k in dismissed && dismissed[k] !== '1') {
+      const sig = runSig(r);
+      if (sig && dismissed[k] !== sig) {
+        if (!mismatchSince[k]) mismatchSince[k] = Date.now();
+        else if (Date.now() - mismatchSince[k] > 5000) { delete dismissed[k]; delete mismatchSince[k]; saveDismissed(); }
+      } else delete mismatchSince[k];
+    }
     r.classList.toggle('dock-dismissed', k in dismissed);
   }
 

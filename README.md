@@ -386,10 +386,10 @@ AI dùng để viết lại bài thành nhiều phiên bản. Tiện ích gọi 
 2. Vào **Cài đặt AI (OmniRoute)**:
    - **Địa chỉ OmniRoute**: mặc định `http://localhost:20128/v1`. Bản tự host: `https://ten-mien-cua-ban/v1` (thiếu `/v1` tiện ích tự thêm).
    - **API key (không bắt buộc)**: chỉ cần nếu OmniRoute của bạn bật yêu cầu key (lấy ở OmniRoute → API Keys). Nút **Hiện** để xem, **Xoá key** để xoá.
-   - **Không cần chọn model**: tiện ích gửi model **auto**, OmniRoute tự chọn và tự xoay tua model / nhà cung cấp còn hạn mức.
+   - **Không cần chọn model**: tiện ích dùng combo **chung** (phải có sẵn combo tên này trong OmniRoute), tự chuyển sang model khác khi lỗi.
 3. Bấm **Lưu cài đặt AI** hoặc **Kiểm tra kết nối**. Lần đầu Chrome hỏi **quyền truy cập địa chỉ** OmniRoute → chọn **Cho phép**.
 4. **Nâng cao: model riêng, thời gian chờ**:
-   - **Model hoặc combo riêng** (để trống = auto) – chỉ điền khi muốn ép dùng một combo / model cụ thể; nút **Tải danh sách** để chọn từ OmniRoute.
+   - **Model hoặc combo riêng** (để trống = chung) – chỉ điền khi muốn ép dùng một combo / model cụ thể; nút **Tải danh sách** để chọn từ OmniRoute.
    - **Thời gian chờ mỗi lần gọi** (10–600 giây, mặc định 90).
 
 Lỗi thường gặp: *Không kết nối được OmniRoute* (chưa chạy / sai địa chỉ) · *sai hoặc thiếu API key* · *HTTP 404* (thiếu `/v1`) · *429* (hết hạn mức – tiện ích tự chờ và thử lại 1 lần).
