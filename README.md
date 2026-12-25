@@ -1,248 +1,539 @@
-# FB Group Poster – Tiện ích đăng bài nhóm Facebook
+# Tiện ích FB – Đăng nhóm, tìm nhóm, kết bạn, lọc bạn bè
 
-Tiện ích Chrome (Manifest V3) giúp đăng **cùng một nội dung** (có spintax, kèm ảnh) lên **nhiều nhóm Facebook** ngay trên Chrome mà bạn **đã đăng nhập sẵn**.
+**Tiện ích FB** là tiện ích Chrome giúp bạn làm các việc lặp đi lặp lại trên Facebook **ngay trong Chrome bạn đã đăng nhập sẵn**:
 
-> Từ 04/2024 Facebook đã gỡ Groups API, vì vậy tiện ích thao tác trực tiếp trên giao diện facebook.com (giống bạn tự bấm), **không dùng API, không lưu và không xử lý mật khẩu**. Mọi dữ liệu chỉ nằm trong máy bạn (chrome.storage + IndexedDB).
+- **Đăng bài** (chữ + ảnh) lên nhiều nhóm, mỗi nhóm một phiên bản khác nhau (spintax hoặc AI).
+- **Tìm & tham gia nhóm** theo từ khoá, có chấm điểm chất lượng nhóm.
+- **Dọn nhóm** đã chết/spam, **huỷ yêu cầu tham gia** treo lâu.
+- **Kết bạn hàng loạt** từ danh sách Google Sheet.
+- **Lọc bạn bè** không tương tác / bị khoá / tên lạ rồi huỷ kết bạn từ từ.
+- Quản lý **lời mời kết bạn đã gửi / nhận được**, gom **ứng viên** từ bình luận.
 
----
+Mọi thao tác chạy **chậm, không đều nhịp như người thật** (xem [Tốc độ & an toàn](#13-tốc-độ--an-toàn)). Tiện ích **không hỏi, không lưu mật khẩu**, và mọi dữ liệu chỉ nằm trên máy bạn.
 
-## 1. Cài đặt
-
-1. Giải nén file `fb-group-poster.zip` ra một thư mục cố định (ví dụ `D:\Tools\fb-group-poster`). **Đừng xoá thư mục này** sau khi cài.
-2. Mở Chrome, gõ vào thanh địa chỉ: `chrome://extensions`
-3. Bật **Chế độ dành cho nhà phát triển** (Developer mode) ở góc trên bên phải.
-4. Bấm **Tải tiện ích đã giải nén** (Load unpacked) → chọn thư mục vừa giải nén (thư mục có file `manifest.json`).
-5. Ghim tiện ích lên thanh công cụ (biểu tượng mảnh ghép 🧩 → ghim **FB Group Poster**).
-6. Bấm vào biểu tượng tiện ích → bảng điều khiển mở ra trong một tab mới.
-
-Yêu cầu: Chrome 116 trở lên (hoặc Edge/Cốc Cốc/Brave nhân Chromium), đã đăng nhập Facebook và **đã tham gia** các nhóm muốn đăng.
+> Bản này trước đây có tên **FB Group Poster**. Từ 1.8.7 đổi tên thành **Tiện ích FB** vì không còn chỉ đăng bài. Dữ liệu, cài đặt và file sao lưu cũ vẫn dùng được bình thường.
 
 ---
 
-## 2. Cách dùng từng bước
+## Mục lục
 
-### Bước 1 – Tạo “Bài viết mẫu”
-1. Vào mục **📝 Bài viết mẫu** → **+ Tạo bài mẫu**.
-2. Nhập **Tên** và **Nội dung**. Có thể dùng **spintax** để mỗi nhóm nhận một phiên bản khác nhau:
-   ```
-   {Chào cả nhà|Xin chào mọi người|Hello cả nhóm} 👋
-   Công ty {đang tuyển|cần tuyển gấp} {10|15} chuyên viên kinh doanh BĐS {khu vực Hà Nội|tại HN}.
-   {Lương cứng|Thu nhập cứng} 8–12tr + hoa hồng {hấp dẫn|cao}.
-   Liên hệ {Zalo|SĐT}: 09xx xxx xxx
-   ```
-   - Hỗ trợ lồng nhau: `{Chào|{Xin chào|Hello} {cả nhà|mọi người}}`
-   - Ngoặc không có dấu `|` (ví dụ `{ten}`) được giữ nguyên.
-   - Bấm **🎲 Xem thử biến thể** để xem một phiên bản ngẫu nhiên; số biến thể hiển thị bên cạnh.
-3. **Thêm ảnh** – có 4 cách, ảnh hiện thumbnail ngay:
-   - **🖼 Thêm ảnh**: chọn nhiều file cùng lúc.
-   - **Dán từ clipboard**: trên trang web, chuột phải vào ảnh → **Sao chép hình ảnh** (*Copy image*) → quay lại bảng điều khiển, bấm vào ô **“Bấm vào đây rồi Ctrl+V…”** rồi nhấn **Ctrl+V**. Đang gõ trong ô Nội dung mà nhấn Ctrl+V với ảnh trong clipboard thì ảnh cũng được thêm (không chèn ký tự rác); nếu clipboard chỉ có chữ thì dán chữ bình thường.
-   - **📋 Dán ảnh**: bấm nút để đọc ảnh từ clipboard (lần đầu Chrome có thể hỏi quyền đọc clipboard).
-   - **Kéo-thả**: kéo file ảnh từ máy, hoặc kéo ảnh từ một tab khác vào khung bài mẫu.
-   - Nếu chọn nhầm **Sao chép địa chỉ hình ảnh** (*Copy image address*) và trang web chặn tải, tiện ích sẽ báo – hãy dùng **Sao chép hình ảnh**.
-   - Ảnh trùng (dán 2 lần cùng một ảnh) tự bị bỏ qua. Ảnh rất lớn (>2560px hoặc >4MB) tự được thu nhỏ còn 2048px. Nút **◀** để đưa ảnh lên trước, **✕** để xoá. Nên dùng ≤ 10 ảnh/bài.
-4. Bấm **💾 Lưu bài mẫu**. Có thể **Sửa / Nhân bản / Xóa** từng bài mẫu.
+- [Cài đặt](#cài-đặt)
+- [Cập nhật lên bản mới](#cập-nhật-lên-bản-mới)
+- [Làm quen bảng điều khiển](#làm-quen-bảng-điều-khiển)
+- Các mục trên thanh bên
+  1. [Bài viết mẫu](#1-bài-viết-mẫu)
+  2. [Chiến dịch đăng](#2-chiến-dịch-đăng)
+  3. [Lịch sử](#3-lịch-sử)
+  4. [Danh sách nhóm](#4-danh-sách-nhóm)
+  5. [Tìm & tham gia](#5-tìm--tham-gia)
+  6. [Dọn nhóm](#6-dọn-nhóm)
+  7. [Yêu cầu chờ duyệt](#7-yêu-cầu-chờ-duyệt)
+  8. [Kết bạn hàng loạt](#8-kết-bạn-hàng-loạt)
+  9. [Lọc bạn bè](#9-lọc-bạn-bè)
+  10. [Lời mời đã gửi](#10-lời-mời-đã-gửi)
+  11. [Lời mời nhận được](#11-lời-mời-nhận-được)
+  12. [Ứng viên](#12-ứng-viên)
+  13. [Tốc độ & an toàn](#13-tốc-độ--an-toàn)
+  14. [Cài đặt AI](#14-cài-đặt-ai)
+  15. [Sao lưu](#15-sao-lưu)
+- [Thanh tiến trình ở đáy màn hình](#thanh-tiến-trình-ở-đáy-màn-hình)
+- [Cửa sổ chạy nền & nhóm tab](#cửa-sổ-chạy-nền--nhóm-tab)
+- [Lời khuyên chống spam (rất quan trọng)](#lời-khuyên-chống-spam-rất-quan-trọng)
+- [Hỏi đáp & xử lý sự cố](#hỏi-đáp--xử-lý-sự-cố)
+- [Quyền riêng tư](#quyền-riêng-tư)
+- [Dành cho người phát triển](#dành-cho-người-phát-triển)
 
-### Bước 2 – Tạo “Danh sách nhóm”
-1. Vào **👥 Danh sách nhóm** → **+ Tạo danh sách**, đặt tên (vd “Nhóm BĐS HN”, “Nhóm tuyển dụng”).
-2. Dán mỗi dòng **một link nhóm hoặc ID nhóm**, có thể thêm **ghi chú sau dấu `|`**:
+---
+
+## Cài đặt
+
+**Cần có:** Chrome 116 trở lên (hoặc Edge / Cốc Cốc / Brave), đã đăng nhập Facebook trong chính trình duyệt đó.
+
+1. Mở trang <https://github.com/Tuanh4198/fb_group_post/releases/latest>, tải file **`tien-ich-fb-<phiên bản>.zip`** (bản cũ hơn 1.8.7 có tên `fb-group-poster-<phiên bản>.zip`).
+2. **Giải nén** ra một thư mục cố định, ví dụ `D:\Tools\tien-ich-fb`. **Đừng xoá hay di chuyển thư mục này** sau khi cài – Chrome chạy tiện ích từ chính thư mục đó.
+3. Mở Chrome, gõ vào thanh địa chỉ: `chrome://extensions` rồi Enter.
+4. Bật **Chế độ dành cho nhà phát triển** (*Developer mode*) ở góc trên bên phải.
+5. Bấm **Tải tiện ích đã giải nén** (*Load unpacked*) → chọn thư mục vừa giải nén (thư mục có file `manifest.json`).
+6. Bấm biểu tượng mảnh ghép 🧩 trên thanh công cụ → ghim **Tiện ích FB**.
+7. Bấm vào biểu tượng tiện ích → **bảng điều khiển** mở ra trong một tab mới.
+
+## Cập nhật lên bản mới
+
+1. Tải file zip mới nhất ở <https://github.com/Tuanh4198/fb_group_post/releases/latest>.
+2. **Giải nén đè** vào đúng thư mục cũ (chọn *Thay thế tất cả file*).
+3. Vào `chrome://extensions` → bấm nút **↻ Tải lại** ở thẻ Tiện ích FB.
+4. Tải lại (F5) các tab Facebook và tab bảng điều khiển đang mở.
+
+Dữ liệu (bài mẫu, danh sách nhóm, lịch sử, cài đặt…) được giữ nguyên khi cập nhật. Để chắc ăn, hãy [Xuất JSON sao lưu](#15-sao-lưu) trước khi cập nhật. Đừng cập nhật khi đang có lượt chạy.
+
+---
+
+## Làm quen bảng điều khiển
+
+- **Thanh bên trái** chia theo nhóm việc: *Đăng bài* (Bài viết mẫu, Chiến dịch đăng, Lịch sử) · *Nhóm* · *Bạn bè* · *Khách hàng* · cài đặt (Tốc độ & an toàn, Cài đặt AI, Sao lưu). Mục nào đang chạy sẽ có chấm/vòng xoay bên cạnh.
+- Đầu mỗi mục có một dòng **khiên an toàn** (ví dụ *“Đăng tối đa 15–25 nhóm/lượt, cách nhau ≥ 60 giây”*) – bấm **Xem thêm** để đọc lời khuyên.
+- Các màn lọc (Lọc bạn bè, Dọn nhóm, Yêu cầu chờ duyệt, Lời mời, Ứng viên) có cùng bố cục: **lựa chọn bên trái**, **bảng kết quả bên phải** với một nút thao tác chính. Phần ít dùng nằm trong mục **Nâng cao** thu gọn.
+- Mọi thao tác hàng loạt (rời nhóm, huỷ kết bạn, huỷ lời mời…) đều có **Chạy thử** – đi qua từng mục, kiểm tra nút sẽ bấm nhưng **không làm thật**. Hãy luôn chạy thử trước.
+- Các lượt tự động **không chạy chồng lên nhau**: đang đăng bài thì không tham gia nhóm / kết bạn cùng lúc.
+
+---
+
+## 1. Bài viết mẫu
+
+Nơi soạn sẵn nội dung để đăng nhiều lần.
+
+1. Bấm **Tạo bài mẫu**, nhập **Tên bài mẫu** và **Nội dung**.
+2. **Thêm ảnh** (nên ≤ 10 ảnh/bài) bằng một trong các cách:
+   - **Ctrl+V**: trên trang web, chuột phải vào ảnh → **Sao chép hình ảnh** (*Copy image*), quay lại ô nội dung (hoặc ô dán ảnh) rồi nhấn **Ctrl+V**. Nếu clipboard chỉ có chữ thì dán chữ như bình thường.
+   - Nút **Dán ảnh** (lần đầu Chrome có thể hỏi quyền đọc clipboard).
+   - **Thêm ảnh** để chọn file, hoặc **kéo-thả** file / ảnh từ tab khác vào.
+   - Ảnh trùng tự bỏ qua; ảnh quá lớn tự thu nhỏ. Dùng nút ◀ để đổi thứ tự, ✕ để xoá.
+   - Lỡ chọn *Sao chép địa chỉ hình ảnh* mà trang chặn tải thì tiện ích sẽ báo – hãy dùng *Sao chép hình ảnh*.
+3. Bấm **Lưu bài mẫu**. Mỗi bài mẫu có thể **Sửa / Nhân bản / Xoá**.
+
+### Spintax – mỗi nhóm một phiên bản
+
+Viết các lựa chọn trong ngoặc nhọn, ngăn bằng `|`. Mỗi nhóm nhận một tổ hợp ngẫu nhiên:
+
+```
+{Chào cả nhà|Xin chào mọi người|Hello cả nhóm} 👋
+Công ty {đang tuyển|cần tuyển gấp} {10|15} chuyên viên kinh doanh {khu vực Hà Nội|tại HN}.
+Liên hệ {Zalo|SĐT}: 09xx xxx xxx
+```
+
+- Lồng nhau được: `{Chào|{Xin chào|Hello} {cả nhà|mọi người}}`. Ngoặc không có `|` (như `{ten}`) được giữ nguyên.
+- Bấm **Xem thử biến thể** để xem một bản ngẫu nhiên; số biến thể có thể có hiện ngay bên dưới.
+
+### AI tạo biến thể
+
+Cần [Cài đặt AI](#14-cài-đặt-ai) trước.
+
+1. Trong bài mẫu bấm **AI tạo biến thể** → chọn **Số lượng** (3–10), **Giọng văn** (Chuyên nghiệp / Thân thiện / Ngắn gọn / Gấp – tuyển gấp), **Yêu cầu thêm** (không bắt buộc) → **Tạo biến thể**.
+2. Mỗi biến thể là một thẻ: sửa trực tiếp, **Tạo lại**, hoặc **Xoá**.
+3. AI được yêu cầu **giữ nguyên** lương, SĐT, email, link, địa chỉ, số liệu… và tiện ích **tự kiểm tra**: biến thể thiếu SĐT/email/link/số tiền/ngày so với bài gốc sẽ bị **đánh dấu đỏ** – hãy sửa hoặc xoá.
+4. Bấm **Lưu các biến thể**. Bài mẫu sẽ có huy hiệu “✨ N AI” và dùng được ở nguồn *Biến thể đã lưu* khi đăng.
+
+> Luôn đọc lại bài AI: kiểm tra tự động không bắt được mọi lỗi (ví dụ đổi tên quận, số viết bằng chữ).
+
+---
+
+## 2. Chiến dịch đăng
+
+Đăng một bài lên nhiều nhóm. Màn hình chia **4 bước** rồi bấm **Bắt đầu đăng**.
+
+### Bước 1 – Chọn bài viết
+- **Bài viết mẫu**: chọn từ thư viện ở mục 1.
+- **Bài theo ngày**: soạn bài riêng cho một ngày ngay tại đây (nút **Hôm nay / Ngày mai** hoặc chọn ngày để chuẩn bị trước). Có spintax, ảnh (Ctrl+V, kéo-thả), **AI tạo biến thể**, nút **Xoá bài ngày này**. Bài theo ngày **tự lưu**, không vào thư viện và **tự xoá sau 30 ngày**.
+
+### Bước 2 – Chọn nhóm
+- Tích một hoặc nhiều **Danh sách nhóm**. Mở **Chọn từng nhóm** để bỏ tích bớt (có **Chọn tất cả / Bỏ chọn tất cả**).
+- **Giới hạn tối đa N nhóm/lượt** (mặc định **20**).
+- **Trộn thứ tự nhóm** (bật sẵn): mỗi lượt đi theo thứ tự ngẫu nhiên.
+- **Chỉ đăng nhóm chưa đăng trong chu kỳ** (bật sẵn) với **Chu kỳ**:
+  - *Mỗi ngày đăng lại từ đầu* (mặc định) – hôm sau đăng lại cả danh sách;
+  - *Đến khi đăng hết danh sách* – chỉ đăng lại khi đã đi hết một vòng.
+  - Nút **Bắt đầu lại** = coi như chưa đăng nhóm nào.
+  - Nhóm **Lỗi** được tính là *chưa đăng* (lượt sau thử lại); **Thành công** và **Chờ duyệt** tính là *đã đăng*.
+
+### Bước 3 – Nguồn nội dung
+- **Bài gốc (spintax)** – mỗi nhóm một bản spintax ngẫu nhiên.
+- **Biến thể đã lưu (xoay vòng)** – chia đều các biến thể AI đã lưu của bài mẫu cho các nhóm. Không gọi AI khi đang đăng.
+- **AI tạo theo số nhóm** – tạo trước **mỗi nhóm một bài riêng**, duyệt rồi mới đăng:
+  1. Chọn **Giọng văn**, **Số bài mỗi lần gọi** (mặc định 10), **Yêu cầu thêm**. Tích **Dùng kho biến thể trước, thiếu thì AI tạo thêm** (bật sẵn) để tiết kiệm lượt gọi AI.
+  2. Xem ước tính số lần gọi AI, rồi bấm **Tạo bài cho các nhóm**.
+  3. Hộp **Duyệt bài AI cho từng nhóm** tự mở: mỗi nhóm một thẻ, sửa được, **Tạo lại** từng bài. Thẻ **Chưa đạt** (đỏ – thiếu thông tin quan trọng) nếu không sửa sẽ đăng **bài gốc**; thẻ **Lưu ý** (vàng – gần trùng / mất dấu) vẫn đăng. Đóng hộp rồi mở lại bằng **Xem & duyệt bài**.
+  4. Bấm **Duyệt tất cả & Bắt đầu đăng**. Khi đăng không gọi AI nữa.
+  - AI lỗi (chưa cài, hết hạn mức, mất mạng…) thì nhóm đó dùng bài gốc, ghi “AI lỗi → dùng bài gốc”.
+
+### Bước 4 – Cách đăng
+- **Tự động bấm Đăng** – điền nội dung, ảnh rồi tự bấm Đăng.
+- **Bán tự động** – điền sẵn, viền vàng + dòng “Kiểm tra rồi bấm Đăng”; **bạn tự bấm Đăng** (chờ tối đa 5 phút/nhóm). *Nên dùng khi mới bắt đầu.*
+- Khoảng chờ giữa 2 nhóm lấy theo **Nhịp chạy** ở mục [Tốc độ & an toàn](#13-tốc-độ--an-toàn) (dòng “Nhịp chạy: An toàn – … **Thay đổi**”).
+
+### Chạy và điều khiển
+1. Bấm **Bắt đầu đăng**. Tiện ích mở [một cửa sổ Chrome riêng](#cửa-sổ-chạy-nền--nhóm-tab) và đăng lần lượt từng nhóm. Bạn vẫn dùng máy bình thường.
+2. Khung **Tiến trình** hiện từng nhóm: *Chờ / Đang đăng / Thành công / Chờ duyệt / Lỗi / Bỏ qua / Đã hủy*, nguồn nội dung, thời gian, ghi chú lỗi, và đếm ngược tới nhóm kế tiếp.
+3. Nút điều khiển (ở khung Tiến trình và [thanh đáy](#thanh-tiến-trình-ở-đáy-màn-hình)):
+   - **Tạm dừng / Tiếp tục** – nhóm đang đăng dở vẫn được làm xong rồi mới dừng.
+   - **Bỏ qua** nhóm hiện tại · **Dừng** (huỷ các nhóm còn lại) · **Xem tab** đang đăng.
+4. Facebook báo **bị chặn / giới hạn tính năng** → lượt chạy **tự dừng ngay**.
+5. Tắt trình duyệt giữa chừng → mở lại sẽ ở trạng thái **Tạm dừng**, bấm **Tiếp tục**.
+
+### Đăng tiếp phần còn lại
+Khi danh sách mới đăng được một phần (ví dụ 10/17 nhóm do giới hạn N nhóm/lượt), đầu khung **Thiết lập lượt đăng** hiện “Còn 7/17 nhóm chưa đăng hôm nay” và nút **Đăng tiếp phần còn lại** – bấm một lần là chạy tiếp với thiết lập hiện tại. Dưới bảng Tiến trình cũng có mục **Chưa đăng ở lượt này** kèm nút **Đăng tiếp**.
+
+### Báo cáo nhóm chờ duyệt
+Tiện ích nhận ra thông báo “bài viết đang chờ phê duyệt” (tiếng Việt và tiếng Anh). Cuối lượt có khung **Nhóm chờ duyệt (N)** liệt kê link nhóm + thời gian, có nút **Sao chép**; thông báo của Chrome cũng liệt kê các nhóm này.
+
+### Nhóm Mua & bán
+Với nhóm dạng **Mua và bán** (không có ô “Bạn viết gì đi…” ở trang chính), tiện ích **tự chuyển sang tab “Thảo luận”** của nhóm rồi đăng bài thường ở đó – bạn không cần làm gì thêm. Tiện ích không đăng dạng “bài bán hàng” (có giá, danh mục).
+
+### Mẹo
+- Nút **Sao chép nhật ký lỗi** (menu ⋯ của khung Tiến trình) để gửi cho người hỗ trợ khi có lỗi lạ.
+- Dòng **Hôm nay đã đăng: N nhóm** giúp bạn tự kiểm soát số bài mỗi ngày.
+
+---
+
+## 3. Lịch sử
+
+- Mỗi lượt đăng được lưu lại (tối đa 300 lượt gần nhất). Bấm vào một lượt để xem từng nhóm, nội dung đã đăng và danh sách nhóm chờ duyệt.
+- Lọc theo trạng thái (*Thành công / Chờ duyệt / Lỗi / Bỏ qua / Đã hủy*), **Xuất CSV** (mở bằng Excel, đúng tiếng Việt), **Xoá lịch sử**.
+- **Theo dõi bài đã đăng**: tiện ích tự kiểm tra lại khoảng 6 giờ và 24 giờ sau mỗi chiến dịch xem bài **còn hiển thị / đang chờ duyệt / đã bị gỡ**, kèm cảm xúc và bình luận. Bấm **Kiểm tra lại** để kiểm tra ngay.
+
+---
+
+## 4. Danh sách nhóm
+
+Gom các nhóm theo khu vực hoặc chủ đề để chọn nhanh khi đăng.
+
+1. Bấm **Tạo danh sách**, đặt **Tên danh sách** (ví dụ “Nhóm BĐS Hà Nội”).
+2. Dán vào ô **Dán nhiều nhóm** – mỗi dòng **một link hoặc ID nhóm**, ghi chú sau dấu `|`:
    ```
    https://www.facebook.com/groups/123456789012345/ | BĐS Cầu Giấy
    987654321098765 | Việc làm Hà Nội
    facebook.com/groups/muabannhadathanoi
-   https://m.facebook.com/groups/111222333/permalink/444/
    # dòng bắt đầu bằng # sẽ bị bỏ qua
    ```
-   Dán vào ô **“Dán nhiều nhóm”** rồi bấm **➕ Thêm nhóm** (hoặc Ctrl+Enter). Tiện ích tự chuẩn hoá về dạng `https://www.facebook.com/groups/<id>/`
-   (www / m / web / fb.com, đường dẫn phụ, `?ref=…` đều coi là cùng một nhóm) và **tự bỏ nhóm trùng**: trùng trong nội dung vừa dán và nhóm **đã có sẵn** trong danh sách.
-   Thông báo: *“Đã thêm X nhóm, bỏ qua Y nhóm trùng (đã có sẵn)”* – bấm **Xem … dòng bị bỏ qua** để xem chi tiết, **↶ Hoàn tác** để bỏ các nhóm vừa thêm. Dòng sai được giữ lại trong ô để sửa.
-3. Nhóm hiển thị dạng **bảng**: link nhóm, **ghi chú** (sửa trực tiếp), nhãn, **lần đăng cuối** (ngày + trạng thái) và nút **🗑**.
-   - Nhóm đã có trong **danh sách khác** vẫn được thêm, kèm nhãn **“Có trong: <tên danh sách>”** (dòng tô vàng).
-   - Xoá luôn do bạn bấm và **luôn hỏi xác nhận**: 🗑 từng dòng, hoặc tích nhiều dòng → **🗑 Xóa đã chọn**. Sau khi xoá có **↶ Hoàn tác**.
-   - **“Xóa các nhóm trùng giữa các danh sách”** chỉ **tích chọn sẵn** các nhóm trùng để bạn kiểm tra – không tự xoá gì.
-   - Danh sách đã lưu: mọi thay đổi (thêm/xoá/ghi chú) **lưu ngay**. Danh sách mới: bấm **💾 Lưu danh sách**. Dữ liệu danh sách cũ được tự chuyển đổi, không mất nhóm nào.
-
-### Bước 3 – “Chiến dịch đăng”
-1. Vào **🚀 Chiến dịch đăng**.
-2. Chọn bài: **Bài viết mẫu** (từ thư viện) hoặc **Bài theo ngày** – soạn ngay tại đây bài riêng cho một ngày (mặc định hôm nay; chọn nhanh **Hôm nay | Ngày mai** hoặc chọn ngày trong ô lịch để chuẩn bị trước; nút **Xoá bài ngày này** để xoá bản nháp), gồm nội dung (spintax), ảnh (dán Ctrl+V, kéo-thả, chọn file) và **✨ AI tạo biến thể**. Bài theo ngày **tự lưu**, không vào thư viện bài mẫu, và **tự xoá sau 30 ngày** (kể cả ảnh). Các nguồn nội dung (spintax / biến thể đã lưu / AI theo số nhóm) đều dùng được với bài theo ngày.
-   Tích một hoặc nhiều **Danh sách nhóm**. Mở **“Chọn từng nhóm”** nếu muốn bỏ tích bớt một số nhóm.
-   - **Chỉ đăng nhóm chưa đăng trong chu kỳ** (BẬT mặc định) + **Chu kỳ**: *Theo ngày* (mặc định) hoặc *Đến khi đăng hết danh sách*. Ví dụ cụm 20 nhóm, giới hạn 10/lượt: lượt 1 đăng 10 nhóm, lượt sau tự lấy **10 nhóm còn lại**, rồi báo **“Đã đăng hết danh sách hôm nay”**. Dòng **“Còn X/Y nhóm chưa đăng hôm nay”** cho biết tiến độ.
-     **⏩ Đăng tiếp phần còn lại** = chạy ngay với thiết lập lần trước (một chạm). **Bắt đầu lại** (cạnh ô Chu kỳ) = coi tất cả là chưa đăng. Nhóm **Lỗi** được tính là *chưa đăng* (lượt sau thử lại), **Chờ duyệt** tính là *đã đăng*; lượt bị Dừng/ngắt giữa chừng cũng được ghi nhận đúng như vậy.
-3. Thiết lập:
-   - **Chờ tối thiểu / tối đa (giây)** giữa 2 nhóm – mặc định **60–150 giây**, chọn ngẫu nhiên trong khoảng này.
-   - **Chế độ**:
-     - **Tự động bấm Đăng**: tiện ích điền nội dung + ảnh rồi tự bấm **Đăng**.
-     - **Bán tự động**: tiện ích điền sẵn, tô sáng nút **Đăng** và hiện dải thông báo “**Kiểm tra rồi bấm Đăng**”. Bạn kiểm tra rồi **tự bấm Đăng** (hoặc bấm “Bỏ qua nhóm này”). Chờ tối đa **5 phút** mỗi nhóm. *Khuyên dùng khi mới bắt đầu.*
-   - **Trộn thứ tự nhóm**: mỗi lượt đăng theo thứ tự ngẫu nhiên.
-   - **Giới hạn tối đa N nhóm/lượt** (mặc định **20**).
-4. Bấm **▶ Bắt đầu đăng**. Tiện ích mở **một cửa sổ Chrome riêng** (~1100×850, **không chiếm focus**) và dùng lại cửa sổ đó cho tất cả các nhóm – **bạn vẫn dùng các tab/ứng dụng khác bình thường**.
-   - **Đừng đóng** cửa sổ đăng bài (đóng = chiến dịch **tự tạm dừng** kèm thông báo; bấm **Tiếp tục** để mở lại cửa sổ), **đừng thu nhỏ** (Chrome làm chậm trang khi thu nhỏ – bảng điều khiển sẽ cảnh báo “Đừng thu nhỏ cửa sổ đăng bài”), **đừng đăng xuất Facebook**. Để cửa sổ nằm *phía sau* cửa sổ khác thì không sao.
-   - Trong lúc chạy tiện ích **giữ máy không ngủ** (quyền `power`) và nhả ra khi tạm dừng/xong. Tab đăng bài được đặt `autoDiscardable: false` để Chrome không “ngủ đông” tab.
-   - Chế độ **Bán tự động**: cửa sổ đăng bài được đưa lên trước ở mỗi nhóm.
-   - **Dễ nhận biết tab đang bị điều khiển**: tab nằm trong **nhóm tab** màu xanh “🤖 Đang đăng 3/20” (tạm dừng: vàng “⏸ Tạm dừng 3/20”; xong: xanh lá “✅ Xong 20/20” rồi tự gỡ nhóm); tiêu đề tab có tiền tố **🤖**; trên trang có **viền phát sáng** quanh màn hình và **dải thông báo** “🤖 FB Group Poster đang tự động đăng bài – vui lòng không thao tác trên tab này” với nút **Tạm dừng** / **Dừng** (bấm 2 lần). Bán tự động: viền chuyển **vàng** + “Kiểm tra rồi bấm Đăng”. Trong lúc chờ nhóm tiếp theo, dải này hiện **đếm ngược**. Tôn trọng cài đặt *giảm chuyển động* của hệ điều hành.
-   - **Biểu tượng tiện ích** hiện huy hiệu tiến độ (vd `3/20`, xanh khi chạy, vàng khi tạm dừng, ✓ khi xong).
-5. Theo dõi bảng tiến trình: **Chờ / Đang đăng / Thành công / Chờ duyệt / Lỗi / Bỏ qua / Đã hủy**, thời gian và thông báo lỗi.
-   - Khi chờ giữa 2 nhóm: thanh **“Chờ 87s / 142s trước nhóm tiếp theo”** chạy dần (dừng lại khi Tạm dừng), dòng nhóm kế tiếp hiện số giây còn lại.
-   - **Chờ duyệt**: nhận diện thông báo tiếng Việt và tiếng Anh (“Bài viết của bạn đang chờ phê duyệt”, “đang chờ quản trị viên phê duyệt”, “Your post is pending”, “awaiting admin approval”…) ở hộp thoại, thông báo nổi và **thẻ chờ duyệt trong bảng tin**. Kết thúc lượt hiện khung **🕓 Nhóm chờ duyệt** (link + thời gian, nút **📋 Sao chép**); thông báo của Chrome cũng liệt kê các nhóm này.
-   - **⏸ Tạm dừng / ▶ Tiếp tục**: nhóm đang đăng dở vẫn được hoàn tất, sau đó dừng chờ.
-   - **⏭ Bỏ qua nhóm hiện tại**, **⏹ Dừng** (huỷ các nhóm còn lại), **↗ Xem tab đăng bài**.
-   - Nếu Facebook hiện thông báo **bị chặn / giới hạn tính năng**, chiến dịch **tự dừng ngay**.
-   - Nếu tắt/mở lại trình duyệt khi đang chạy, chiến dịch chuyển sang **Tạm dừng**, bấm **Tiếp tục** để chạy tiếp.
-
-### Đăng nốt các nhóm còn lại
-- Khi một danh sách mới đăng được một phần (vd **10/17 nhóm** do giới hạn N nhóm/lượt), đầu khung **Thiết lập lượt đăng** hiện ô **“Còn 7/17 nhóm chưa đăng hôm nay”** với nút lớn **⏩ Đăng tiếp phần còn lại** – bấm một lần là chạy ngay các nhóm còn lại, dùng lại thiết lập hiện tại (không hỏi lại).
-- Sau mỗi lượt, dưới bảng Tiến trình có mục thu gọn **“Chưa đăng ở lượt này (7)”** liệt kê các nhóm còn lại kèm nút **⏩ Đăng tiếp**.
-- Cách tính: **Thành công** và **Chờ duyệt** = đã đăng; **Lỗi** = chưa đăng (lượt sau tự thử lại).
-- **Lượt chạy trên bản cũ (trước 1.2.0)**: khi cập nhật lên 1.2.1 hoặc mở bảng điều khiển, tiện ích tự đọc **Lịch sử hôm nay + lượt gần nhất** để ghi nhận các nhóm đã đăng – nên “Đăng tiếp phần còn lại” vẫn chọn đúng các nhóm chưa đăng. Kết quả trước lần bấm **Bắt đầu lại** không bị tính lại.
-
-### Bước 4 – “Lịch sử”
-Mỗi lượt chạy được lưu lại (tối đa 300 lượt gần nhất). Bấm vào từng lượt để xem chi tiết và danh sách **nhóm chờ duyệt** (có nút sao chép); ô **lọc theo trạng thái** (vd chỉ xem Chờ duyệt / Lỗi); **⬇ Xuất CSV** (mở bằng Excel, đúng tiếng Việt) cho toàn bộ hoặc từng lượt.
-
-### Bước 5 – “Sao lưu”
-- **⬇ Xuất JSON**: lưu toàn bộ bài mẫu (kèm ảnh, biến thể AI), bài theo ngày, danh sách nhóm, cài đặt, lịch sử. **Không** chứa API key Gemini (sang máy mới cần nhập lại key).
-- **⬆ Nhập JSON**: khôi phục trên máy khác (sẽ **thay thế** dữ liệu hiện có, có hỏi xác nhận).
+   Bấm **Thêm nhóm** (hoặc Ctrl+Enter).
+3. **Tự lọc trùng**: link dạng www / m / web / fb.com, có đường dẫn phụ hay `?ref=…` đều được coi là cùng một nhóm. Nhóm trùng trong nội dung vừa dán hoặc **đã có sẵn** trong danh sách bị bỏ qua, có thông báo “Đã thêm X nhóm, bỏ qua Y nhóm trùng”, nút xem dòng bị bỏ qua và **Hoàn tác**. Dòng sai được giữ lại trong ô để bạn sửa.
+4. Bảng nhóm hiện link, **ghi chú** (sửa trực tiếp), nhãn, **lần đăng cuối** và **điểm nhóm** (nếu đã chấm ở mục Tìm & tham gia).
+   - Nhóm đã có ở **danh sách khác** vẫn được thêm, kèm nhãn **“Có trong: …”**.
+   - Nút **Xóa các nhóm trùng giữa các danh sách** chỉ **tích chọn sẵn** các nhóm trùng để bạn xem – không tự xoá.
+   - Xoá luôn hỏi xác nhận và có **Hoàn tác**.
+5. Danh sách đã lưu thì mọi thay đổi lưu ngay; danh sách mới bấm **Lưu danh sách**.
 
 ---
 
-## 2b. AI biến thể (Gemini)
+## 5. Tìm & tham gia
 
-Dùng AI Google Gemini (bằng **API key của chính bạn**) để viết lại bài mẫu thành nhiều phiên bản khác nhau – **giữ nguyên** lương, thưởng, địa chỉ, khu vực, SĐT, email, link, tên công ty, số lượng tuyển, hạn nộp – giúp bài ở các nhóm không trùng lặp.
+Tìm nhóm Facebook theo từ khoá, chấm điểm, rồi tham gia những nhóm tốt.
 
-### Lấy API key (miễn phí)
-1. Mở <https://aistudio.google.com/apikey>, đăng nhập tài khoản Google.
-2. Bấm **Create API key** → sao chép key (dạng `AIza…`).
-3. Trong tiện ích vào **🤖 Cài đặt AI** → dán vào ô **API key** (bấm 👁 để hiện/ẩn) → **💾 Lưu cài đặt AI**.
+### Cụm từ khoá
+1. Bấm **Tạo cụm đầu tiên** / **Cụm mới**, đặt **Tên cụm** (ví dụ “Sale BĐS Hà Nội”), nhập **mỗi dòng một từ khoá**.
+2. Mỗi cụm gắn với **một danh sách nhóm cùng tên** (tự tạo nếu chưa có) – nhóm tham gia được sẽ tự vào danh sách đó.
+3. Các cụm hiện thành thẻ; mỗi cụm có **Sửa từ khoá**, **Xoá cụm**.
 
-> 🔒 Key **chỉ lưu trên máy này** (`chrome.storage.local`), không nằm trong file sao lưu JSON, chỉ được gửi tới `generativelanguage.googleapis.com` (từ bảng điều khiển). Không bao giờ được gửi lên trang Facebook.
+### Hai chế độ
+Chọn bằng nút **Tìm & đề xuất** / **Tìm & tham gia luôn** (lưu riêng cho từng cụm):
 
-### Chọn model
-- Bấm **⟳ Tải danh sách model**: tiện ích lấy các model key của bạn dùng được và **tự chọn bản “flash” mới nhất** (ưu tiên bản ổn định, không “lite”, không “preview”).
-- Có thể **gõ tay** tên model (vd `gemini-2.5-flash`, `gemini-2.5-flash-lite`) nếu cần.
-- **🔌 Kiểm tra kết nối** để xác nhận key + model hoạt động (không tốn lượt tạo nội dung).
-
-### Cách 1 – Tạo & lưu biến thể cho bài mẫu
-1. Mở bài mẫu → **✨ AI tạo biến thể** → chọn **Số lượng** (3–10), **Giọng văn** (Chuyên nghiệp / Thân thiện / Ngắn gọn / Gấp - tuyển gấp), **Yêu cầu thêm** (tuỳ chọn) → **✨ Tạo biến thể**.
-2. Mỗi biến thể hiện thành một thẻ: sửa trực tiếp, **🔄 Tạo lại** từng cái, **🗑 Xoá**.
-3. **Kiểm tra thông tin (fact-guard)**: tiện ích tự tìm SĐT (`0912 345 678`, `0912.345.678`, `+84…`), email, link, số tiền/đơn vị (`15-30tr`, `8 triệu`, `2%`, `75m2`, `2,5 tỷ`, `500k`…), ngày (`30/6`) trong bài gốc; biến thể nào thiếu sẽ có **cảnh báo đỏ** liệt kê phần thiếu (không tự xoá – bạn tự sửa).
-4. **💾 Lưu các biến thể** → bài mẫu có huy hiệu **✨ N AI** trong danh sách.
-- Bài gốc có spintax: AI dùng bản gốc (lựa chọn đầu tiên của mỗi `{…|…}`).
-
-### Cách 2 – Chiến dịch: chọn “Nguồn nội dung”
-- **Bài gốc (spintax)** – như trước.
-- **Biến thể đã lưu (xoay vòng)** – chia đều các biến thể đã lưu cho các nhóm (trộn ngẫu nhiên, mỗi vòng đổi thứ tự); spintax bên trong biến thể vẫn được giải. Không gọi AI khi đang đăng.
-- **AI tạo theo số nhóm** – *tạo trước, duyệt rồi mới đăng*:
-  1. Chọn bài mẫu + nhóm. Số bài N = **đúng số nhóm sẽ đăng** lượt này (sau giới hạn N nhóm/lượt).
-  2. Xem ước tính: *“Sẽ gọi Gemini K lần (~T token)”*. Mỗi lần gọi tạo tối đa **10 bài** (đổi được 5–15 ở ô “Số bài mỗi lần gọi”); ví dụ 23 nhóm → 3 lần gọi (10 + 10 + 3). Thiếu bài thì chỉ xin bổ sung đúng số còn thiếu.
-  3. Tên/ghi chú nhóm (phần sau dấu `|` trong danh sách nhóm) được gửi kèm để AI chỉnh nhẹ lời chào cho hợp nhóm – **không** đổi thông tin thật.
-  4. Bấm **✨ Tạo N bài cho N nhóm**. Sau mỗi lô, tiện ích kiểm tra cục bộ (không tốn thêm lượt): thiếu thông tin, mất dấu tiếng Việt, **gần trùng** giữa các bài (so 3 từ liên tiếp, ngưỡng ~60%) và **gần trùng bài đã đăng vào chính nhóm đó trong 14 ngày**. Bài lỗi được tạo lại **1 lần** (gộp trong 1 lần gọi); vẫn lỗi thì đánh dấu.
-  5. **Bảng duyệt**: Nhóm | Biến thể (sửa được) | Kiểm tra. **🔄 Tạo lại** từng dòng. Dòng **đỏ** (thiếu thông tin) nếu không sửa sẽ đăng **bài gốc**; dòng **vàng** là lưu ý, vẫn đăng.
-  6. **✅ Duyệt tất cả & Bắt đầu** – khi đăng **không gọi AI nữa**; bài AI mới được giữ vào **kho biến thể** của bài mẫu.
-  - Tích **“Dùng kho biến thể trước, thiếu thì AI tạo thêm”** để lấy bài từ kho (bỏ bài đã đăng gần đây vào nhóm đó, mỗi bài chỉ dùng 1 lần/lượt), AI chỉ tạo phần còn thiếu → tiết kiệm hạn mức.
-- Bảng tiến trình, Lịch sử và file CSV có cột **Nội dung** (Bài gốc / Biến thể #k / AI tạo mới / Kho biến thể) và nội dung đã đăng. Khi AI lỗi (chưa có key, hết hạn mức 429, lỗi mạng, bị chặn an toàn, không đạt kiểm tra) → nhóm đó dùng bài gốc và ghi **“AI lỗi → dùng bài gốc”**.
-
-### Chi phí & hạn mức
-- Gói miễn phí của Gemini API có **giới hạn số yêu cầu/phút và /ngày** (tuỳ model, Google thay đổi theo thời gian – xem trang *Rate limits* trong AI Studio). Bản `flash-lite` thường có hạn mức cao hơn.
-- Chế độ “AI tạo theo số nhóm” gộp nhiều bài vào một lần gọi nên 20 nhóm chỉ tốn ~2 lần gọi. Ước tính token chỉ là gần đúng; số thật hiển thị sau khi tạo (lấy từ `usageMetadata`).
-- Gặp lỗi **429** (vượt hạn mức): tiện ích tự chờ theo `Retry-After` và thử lại 1 lần; vẫn lỗi thì báo bằng tiếng Việt – đợi vài phút hoặc đổi model.
-- Nếu bạn bật thanh toán (billing) cho project Google Cloud, việc gọi API có thể **tính phí** theo token. Với gói miễn phí, Google có thể dùng dữ liệu gửi lên để cải thiện sản phẩm – không đưa thông tin nhạy cảm vào bài mẫu.
-- Luôn **đọc lại** bài AI trước khi đăng: fact-guard chỉ bắt được SĐT/email/link/số tiền/ngày, không bắt được mọi sai sót (vd đổi tên quận, số lượng tuyển viết bằng chữ).
-
----
-
-## 3. Lưu ý chống spam (RẤT QUAN TRỌNG)
-
-Facebook có hệ thống phát hiện hành vi đăng hàng loạt. Vi phạm có thể bị **chặn tính năng đăng vào nhóm** (vài giờ – vài tuần), bị **xoá bài**, bị **quản trị viên chặn**, nặng hơn là **khoá tài khoản**.
-
-- **Giới hạn số nhóm**: khoảng **15–25 nhóm/lượt** và **không quá ~40–50 nhóm/ngày** với tài khoản thường; tài khoản mới/ít tương tác nên **dưới 10 nhóm/ngày**. Bảng điều khiển hiển thị “Hôm nay đã đăng: N nhóm” để bạn tự kiểm soát.
-- **Khoảng chờ**: giữ **≥ 60 giây** giữa 2 nhóm (mặc định 60–150 giây). Đừng hạ xuống dưới 45 giây.
-- **Dùng spintax**: càng nhiều biến thể càng tốt (lời chào, câu mở đầu, cách diễn đạt, emoji). Nội dung giống hệt nhau ở nhiều nhóm rất dễ bị đánh dấu spam.
-- **Không đăng link trùng lặp liên tục**: hạn chế dán cùng một đường link (website, form, Zalo) vào mọi bài; nên để số điện thoại/Zalo dạng chữ, hoặc xoay vòng nhiều link bằng spintax, hoặc chỉ để link trong bình luận.
-- **Ảnh**: nên thay đổi ảnh giữa các bài mẫu; nhân bản bài mẫu và đổi ảnh để luân phiên.
-- **Trộn thứ tự nhóm** và **chia thành nhiều lượt** trong ngày (sáng/chiều), đừng đăng một mạch.
-- **Tôn trọng nội quy nhóm**: nhiều nhóm cấm bài tuyển dụng/quảng cáo hoặc chỉ cho đăng vào ngày nhất định. Bài “Chờ duyệt” nhiều lần bị từ chối cũng làm giảm uy tín tài khoản.
-- Nếu tiện ích báo **“Facebook giới hạn/chặn”**: dừng hẳn **ít nhất 24–48 giờ**, sau đó giảm số nhóm và tăng khoảng chờ.
-- Khi mới dùng, chạy **Bán tự động** với 3–5 nhóm để kiểm tra nội dung hiển thị đúng.
-
----
-
-## 4. Khi Facebook đổi giao diện – sửa `content/selectors.js`
-
-Facebook thay đổi giao diện thường xuyên. Mọi “cách nhận diện” nút/ô nhập đều nằm trong **một file duy nhất**: `content/selectors.js`.
-
-| Mục | Ý nghĩa |
+| Chế độ | Tiện ích làm gì |
 |---|---|
-| `composerTrigger.patterns` | Chữ của ô “Bạn viết gì đi...” trên trang nhóm |
-| `dialog` | Selector hộp thoại tạo bài (`[role="dialog"]`) |
-| `editor` | Ô soạn nội dung (`div[contenteditable="true"][role="textbox"]`) |
-| `photoButton.patterns` | Nút “Ảnh/video” trong hộp thoại |
-| `fileInput` | Ô chọn file ảnh ẩn (`input[type="file"]`) |
-| `thumbnail` | Ảnh xem trước sau khi tải lên |
-| `postButton.patterns` | Nút “Đăng” / “Post” |
-| `joinButton` | Nút “Tham gia nhóm” (để báo lỗi chưa tham gia) |
-| `pendingPatterns` | Câu báo bài “đang chờ phê duyệt” |
-| `blockedPatterns` | Câu báo bị chặn/giới hạn → tự dừng chiến dịch |
-| `timing` | Các thời gian chờ (ms) |
+| **Tìm & đề xuất** (mặc định) | Tìm + chấm điểm, rồi hiện danh sách ở tab **Đề xuất**. **Không tham gia gì** – bạn tự chọn. |
+| **Tìm & tham gia luôn** | Tìm + chấm điểm xong **tự tham gia** các nhóm đạt bộ lọc ở tab Đề xuất, **điểm cao trước**, trong giới hạn ngày. Ô **tối đa … nhóm** để giới hạn mỗi lượt (trống = không giới hạn). Nhóm không được tham gia vẫn hiện kèm lý do (“Dưới điểm tối thiểu”, “Vượt giới hạn hôm nay”…). |
 
-**Cách tìm giá trị mới:**
-1. Mở một nhóm Facebook, bấm chuột phải vào phần tử (vd nút Đăng) → **Kiểm tra** (Inspect).
-2. Xem thuộc tính `aria-label`, `role` hoặc chữ hiển thị của phần tử đó.
-3. Thêm mẫu mới vào mảng tương ứng, ví dụ nút Đăng đổi thành “Đăng ngay”:
-   ```js
-   postButton: {
-     selectors: ['[role="button"]', 'button', 'div[aria-label]'],
-     patterns: [/^đăng$/i, /^post$/i, /^đăng bài$/i, /^đăng ngay$/i]
-   },
-   ```
-   (`/.../i` là biểu thức chính quy, `^` = bắt đầu, `$` = kết thúc, `i` = không phân biệt hoa thường.)
-4. Lưu file → vào `chrome://extensions` → bấm **↻ Tải lại** ở tiện ích → **tải lại tab Facebook**.
-5. Thử lại bằng chế độ **Bán tự động** với 1 nhóm.
+Bấm **Lưu, tìm & đề xuất** (hoặc **Lưu, tìm & tham gia luôn**). Tiện ích tìm trong cửa sổ chạy nền, mỗi từ khoá lấy tối đa 20 nhóm (đổi ở **Số nhóm tối đa mỗi từ khoá**).
 
-**Gỡ lỗi nhanh**: mở tab Facebook → F12 → Console, gõ:
-```js
-FBGP.findComposerTrigger()      // phải ra phần tử ô "Bạn viết gì đi..."
-FBGP.findDialogWithEditor()     // sau khi mở hộp thoại: phải ra {dialog, editor}
-FBGP.findPostButton(FBGP.findDialogWithEditor().dialog)
-```
-(Chọn ngữ cảnh “FB Group Poster” ở ô chọn context của Console – mặc định là “top”.)
+### Chấm điểm chất lượng nhóm
+- Sau khi tìm, tiện ích tự mở trang **Giới thiệu** của từng nhóm (và xem ~8 bài mới nhất) để đọc: số thành viên, bài hôm nay / trong tháng, thành viên mới, tuổi nhóm, công khai/riêng tư, tương tác trung bình.
+- Mỗi nhóm có **điểm 0–100**: **Tốt ≥ 70**, **Trung bình ≥ 45**, còn lại là Kém. Bấm vào điểm để xem lý do. Có trừ điểm nhóm mua bán, tên có dấu hiệu spam, nhiều bài ít tương tác, lâu không có bài mới; có cộng/trừ theo **lịch sử đăng của bạn** vào nhóm đó.
+- Trọng số (Quy mô, Hoạt động, Tương tác, Đúng chủ đề, Tăng trưởng, Lịch sử đăng của bạn) chỉnh ở tab **Từ khoá & bộ lọc → Nâng cao**. Nhóm đã chấm trong 14 ngày không chấm lại (nút **Chấm điểm lại** nếu cần).
+
+### Lọc, chọn, tham gia
+1. Tab **Đề xuất**: lọc **Thành viên từ** (mặc định 1.000), **Điểm** (Mọi điểm / từ 45 / từ 70), **Quyền riêng tư**, **Sắp xếp**, **Ẩn nhóm đã tham gia**.
+2. Tích các nhóm muốn lấy, rồi:
+   - **Lưu vào danh sách** – chỉ lưu link vào danh sách của cụm;
+   - **Chạy thử** – mở từng nhóm, kiểm tra nút Tham gia, không bấm;
+   - **Tham gia nhóm đã chọn**.
+3. Khi tham gia, tiện ích:
+   - chỉ bấm **Tham gia nhóm** ở đầu trang (không bấm nhầm nhóm gợi ý), luôn tham gia bằng **trang cá nhân** (không dùng Trang);
+   - nhóm hỏi **câu hỏi** → **không tự trả lời**, ghi lại để bạn tự vào trả lời;
+   - nhóm yêu cầu **đồng ý quy tắc** → mặc định không tự đồng ý (bật **Tự đồng ý quy tắc nhóm** nếu muốn, chỉ áp dụng khi nhóm không có câu hỏi);
+   - **không bao giờ tự rời nhóm**.
+4. Giới hạn: **Giới hạn tham gia mỗi ngày** mặc định **15** (và giới hạn của chế độ ở mục Tốc độ & an toàn – lấy mức chặt hơn). Hết lượt thì để mai.
+5. Tab **Đã tham gia** và **Lịch sử**: các nhóm đã bấm tham gia và kết quả (Đã tham gia / Chờ duyệt / Cần trả lời câu hỏi…), có **Xuất CSV**.
+
+### Tìm không ra nhóm?
+Chọn **Kiểm tra trang tìm nhóm** trong menu ⋯ của cụm (hoặc tab **Từ khoá & bộ lọc → Nâng cao**), nhập từ khoá thử → **Kiểm tra** (tìm thử 1 từ khoá và đọc trang Giới thiệu của nhóm đầu tiên, không tham gia gì) → **Sao chép nhật ký lỗi** gửi cho người hỗ trợ.
 
 ---
 
-## 5. Xử lý sự cố
+## 6. Dọn nhóm
 
-| Thông báo lỗi | Nguyên nhân / cách xử lý |
+Tìm nhóm đã chết, spam hoặc không bao giờ duyệt bài của bạn, rồi rời nhóm hoặc bỏ khỏi danh sách đăng.
+
+1. Bấm **Tải nhóm đã tham gia** (lần đầu mở mục này cũng tự tải).
+2. Bên trái, tích các điều kiện trong **Tìm nhóm cần dọn**:
+   - Bạn không vào nhóm hơn **N tháng** (mặc định 12) · Nhóm chết · Nhóm spam · Không bao giờ duyệt bài của bạn · Hay gỡ bài của bạn · Không truy cập được · Điểm hoạt động dưới **N** (mặc định 50) · Không có trong danh sách đăng.
+3. Bảng kết quả hiện nhóm, **Bạn vào lần cuối**, bài/tháng, điểm. Tích các nhóm rồi:
+   - **Bỏ khỏi danh sách** – chỉ xoá khỏi danh sách đăng của tiện ích, vẫn ở trong nhóm;
+   - **Rời nhóm (k)** – mở hộp xác nhận, nên bấm **Chạy thử** trước. *Rời nhóm không hoàn tác được* (nhóm riêng tư phải xin vào lại).
+4. Mặc định rời nhóm cách nhau 1–3 phút, tối đa ~20 nhóm/ngày.
+5. **Nâng cao: bài đã đăng** → **Kiểm tra bài đã đăng** để biết bài còn hiển thị / chờ duyệt / bị gỡ (dữ liệu này cũng dùng cho mục Ứng viên).
+
+---
+
+## 7. Yêu cầu chờ duyệt
+
+Các nhóm bạn đã xin tham gia nhưng chưa được duyệt.
+
+1. Bấm **Tải lại từ Facebook** để đọc mục “Yêu cầu tham gia đang chờ” (danh sách cũng gồm các yêu cầu gửi bằng mục Tìm & tham gia).
+2. Lọc: **Gửi cách đây hơn N ngày** (mặc định 7), **Nhóm cần trả lời câu hỏi**.
+3. Tích rồi bấm **Hủy yêu cầu (k)** (có Chạy thử), hoặc mở nhóm để tự trả lời câu hỏi.
+4. Mặc định huỷ cách nhau 45 giây – 2,5 phút, tối đa ~20/ngày.
+
+> Nhiều yêu cầu treo lâu không được duyệt làm tài khoản bị đánh giá xấu – nên dọn định kỳ.
+
+---
+
+## 8. Kết bạn hàng loạt
+
+Gửi lời mời kết bạn cho từng người trong danh sách Google Sheet, từ từ như người thật.
+
+### Chuẩn bị Google Sheet
+- Mỗi dòng một người, gồm cột **Tên**, cột **UID hoặc link trang cá nhân** (`100012345678`, `facebook.com/profile.php?id=…`, `facebook.com/ten.nguoi.dung`) và cột **Đã gửi** (ô TRUE = bỏ qua người đó).
+- Tiện ích tự nhận cột theo tên tiêu đề (Tên / UID, Link / Đã gửi). Không nhận ra thì dùng mẫu **A = tên, E = UID, G = đã gửi**. Muốn chọn tay: **Sửa nguồn & cột → Nâng cao: dòng tiêu đề & cột**.
+- Sheet phải mở được bằng tài khoản Google đang đăng nhập trong Chrome, hoặc chia sẻ “**Bất kỳ ai có đường liên kết** đều có thể xem”.
+
+### Thêm danh sách
+1. Bấm **Thêm danh sách đầu tiên** / **Danh sách mới**, đặt **Tên danh sách**.
+2. Chọn **Google Sheet** và dán link (giữ phần `#gid=…` để đọc đúng trang tính), hoặc **Dán / nhập CSV**.
+3. Bấm **Lưu & tải danh sách**. Bảng hiện từng người với trạng thái. Sheet thay đổi thì bấm **Tải lại từ Sheet**.
+
+### Chạy thử, rồi kết bạn
+1. **Chạy thử**: mở từng trang cá nhân, tìm nút *Thêm bạn bè* và báo trạng thái (đã là bạn, đã gửi trước, chỉ theo dõi…) – **không gửi lời mời**, không tính vào giới hạn.
+2. **Bắt đầu kết bạn** → hộp **Bắt đầu kết bạn**:
+   - **Số người lượt này** (mặc định theo chế độ An toàn: 10–15 người/lượt; không vượt quá giới hạn hôm nay / tuần / số người còn lại);
+   - **Nghỉ giữa 2 lời mời (giây)**;
+   - thay đổi ở đây **chỉ áp dụng cho lượt này**.
+3. Bấm **Bắt đầu**. Với mỗi người, tiện ích mở trang cá nhân, đọc lướt vài giây, bấm **một lần** nút *Thêm bạn bè* ở đầu trang và kiểm tra lại. Không nhắn tin, không chọc, không theo dõi, không bấm vào khu “Những người bạn có thể biết”. Mỗi UID chỉ được gửi **một lần**.
+4. Giới hạn chế độ An toàn: ~40 lời mời/ngày, ~200/tuần. Facebook chặn / yêu cầu xác minh → dừng ngay và **tạm nghỉ 2 ngày**.
+5. Tab **Lịch sử** ghi từng lời mời; tab **Lịch tự chạy**: bật “Tự chạy mỗi ngày”, nhập **Khung giờ** (ví dụ `9:00, 12:00, 15:00`, lệch ngẫu nhiên ±15 phút) và chọn **Danh sách**; mỗi lượt tự tải lại Sheet trước khi gửi.
+6. Nhiều lời mời gửi hơn 3 ngày chưa được đồng ý → tiện ích nhắc bạn vào mục [Lời mời đã gửi](#10-lời-mời-đã-gửi) để huỷ bớt.
+
+### Ghi kết quả lại vào Sheet (Apps Script – tuỳ chọn, làm 1 lần mỗi Sheet)
+1. Bấm **Ghi kết quả lại vào Sheet…** → **Sao chép mã**.
+2. Mở Sheet → **Tiện ích mở rộng → Apps Script**, xoá mã có sẵn, dán mã vừa sao chép, bấm **Lưu**.
+3. **Triển khai → Tuỳ chọn triển khai mới → Ứng dụng web**; *Thực thi dưới dạng*: **Tôi**; *Ai có quyền truy cập*: **Bất kỳ ai**. Cho phép quyền khi Google hỏi.
+4. Sao chép **URL ứng dụng web** (kết thúc bằng `/exec`), dán vào ô trong tiện ích, chọn **Cột “đã gửi”** / **Cột ghi chú**, (tuỳ chọn) **Mã bí mật** trùng với `TOKEN` trong mã, tích **Ghi kết quả vào Sheet sau mỗi lời mời** → **Kiểm tra kết nối** → **Lưu**.
+
+Không muốn dùng Apps Script: **Sao chép cột kết quả** (mỗi dòng TRUE / trống, khớp thứ tự dòng Sheet) rồi dán vào cột “đã gửi”, hoặc **Xuất CSV**.
+
+---
+
+## 9. Lọc bạn bè
+
+Tìm bạn bè lâu không tương tác, tài khoản bị khoá, tên lạ… rồi huỷ kết bạn từ từ.
+
+1. Bấm **Tải danh sách bạn bè** (khoảng 1 phút cho 1.000 bạn; mở lần đầu cũng tự tải).
+2. Bên trái, bật các điều kiện trong **Tìm kiếm bạn bè cần lọc** (bật nhiều điều kiện thì người trong kết quả phải thoả **tất cả**):
+   - **Mức độ tương tác với bạn** – bấm **(Tải dữ liệu)** để quét các bài gần nhất trên trang cá nhân của bạn (ai bày tỏ cảm xúc, bình luận) và tin nhắn 1–1; rồi chọn *Không tương tác* hoặc *Ít cảm xúc / Ít bình luận / Ít nhắn tin / Tổng tương tác* dưới N. Mặc định quét 50 bài (5–15 phút), đổi ở **Nâng cao → Cài đặt quét & kiểm tra API**.
+   - **Tài khoản bị khóa hoặc vô hiệu hóa** · **Tên chứa ký tự đặc biệt** (emoji, ký hiệu, chữ “kiểu”) · **Không có ảnh đại diện** · **Giới tính** · **Số lượng bạn chung dưới** N.
+3. Bấm **Xem kết quả**. Bảng hiện ID, tên, bạn chung, cảm xúc, bình luận, tin nhắn; tìm theo tên/ID, chọn từng người hoặc tất cả, **Xuất CSV**.
+4. Bấm **Hủy kết bạn (k)** → hộp xác nhận cho biết số người và thời gian ước tính. Bấm **Chạy thử** trước, rồi **Hủy kết bạn**. *Huỷ kết bạn không hoàn tác được.*
+5. Nhịp An toàn: 1–3 phút giữa 2 lần huỷ, tối đa ~30 người/ngày. Facebook báo giới hạn / xác minh → dừng ngay, tạm nghỉ 24 giờ.
+6. **Nâng cao**: **Bạn tương tác nhiều** (gắn thẻ, ghi chú, xuất CSV) · **Lịch sử lọc** · **Cài đặt quét & kiểm tra API** (nút **Kiểm tra API**, **Bỏ tạm nghỉ**).
+
+> Tải lại danh sách / dữ liệu tương tác nhiều lần trong 24 giờ có thể bị Facebook chặn tính năng – tiện ích sẽ hỏi lại trước.
+
+---
+
+## 10. Lời mời đã gửi
+
+Lời mời kết bạn chưa được chấp nhận. Facebook tính cả lời mời đang chờ, nên huỷ bớt lời mời cũ giúp tránh bị giới hạn kết bạn.
+
+1. Danh sách gồm lời mời gửi bằng **Kết bạn hàng loạt**; bấm **Tải từ Facebook** để đọc cả lời mời gửi ngoài tiện ích (trang Bạn bè → Lời mời đã gửi).
+2. Lọc **Gửi cách đây hơn N ngày** (mặc định 14), **Chỉ lời mời gửi bằng Kết bạn hàng loạt**.
+3. Tích rồi bấm **Hủy lời mời (k)** (có Chạy thử). Mặc định cách nhau 30–90 giây, tối đa ~40/ngày.
+
+## 11. Lời mời nhận được
+
+1. Bấm **Tải lời mời** – tiện ích đọc trang Bạn bè → Lời mời kết bạn.
+2. Lọc: **Có ảnh đại diện**, **Tên bình thường (không ký tự đặc biệt)**, **Số lượng bạn chung từ** N (mặc định 3).
+3. Tích rồi bấm **Chấp nhận (k)** hoặc **Xoá lời mời (k)** (người bị xoá không nhận được thông báo). Có Chạy thử. Mặc định cách nhau 30–90 giây, tối đa ~40/ngày.
+
+---
+
+## 12. Ứng viên
+
+Gom những người bình luận dưới bài **của chính bạn** trong nhóm – hữu ích để tìm ứng viên / khách quan tâm.
+
+1. Cần **Kiểm tra bài đã đăng** trước (nút ngay trong mục này hoặc ở Dọn nhóm) để biết bài nào còn hiển thị.
+2. Bấm **Gom người bình luận**. Tiện ích đọc bình luận, tìm **số điện thoại, email** và từ thể hiện ý định (“ib”, “quan tâm”, “ứng tuyển”, “giá”…) rồi chấm **điểm quan tâm**.
+3. Lọc **Có số điện thoại hoặc email**, **Điểm quan tâm từ** N (mặc định 4).
+4. **Sao chép**, **Xuất CSV**, hoặc **Gửi sang Kết bạn (k)** – thêm vào một danh sách ở mục Kết bạn hàng loạt (người đã là bạn / đã có trong danh sách được bỏ qua; lời mời chỉ gửi khi bạn chạy lượt kết bạn).
+
+---
+
+## 13. Tốc độ & an toàn
+
+Một bộ “nhịp chạy” dùng chung cho **mọi** lượt tự động. Chọn một chế độ:
+
+| Chế độ | Giữa 2 bài đăng | Nghỉ giải lao | Tối đa mỗi ngày (ví dụ) | Giờ chạy |
+|---|---|---|---|---|
+| **An toàn** (mặc định) | 2–5 phút | 10–25 phút sau mỗi 3–5 thao tác | 20 bài, 10 nhóm tham gia, 40 lời mời kết bạn, 30 huỷ kết bạn | 7:30–22:00 |
+| **Vừa** | 1–3 phút | 5–15 phút sau mỗi 4–6 thao tác | 35 bài, 20 nhóm tham gia, 60 lời mời | 7:00–23:00 |
+| **Nhanh** ⚠ | 30–90 giây | 3–8 phút sau mỗi 5–6 thao tác | 50 bài, 30 nhóm tham gia, 80 lời mời | 6:00–24:00 |
+| **Tuỳ chỉnh** | tự đặt cho từng loại | tự đặt / tắt | tự đặt | tự đặt / tắt |
+
+> **Nhanh** dễ bị Facebook giới hạn – chỉ dùng cho tài khoản lâu năm, hoạt động đều.
+
+Ở chế độ **Tuỳ chỉnh** bạn đặt được khoảng chờ tối thiểu/tối đa cho từng loại thao tác (bài đăng, tham gia, tìm, đánh giá, kết bạn, huỷ kết bạn, rời nhóm, huỷ yêu cầu, huỷ lời mời, xử lý lời mời), số người mỗi lượt kết bạn, nghỉ giải lao, **Chỉ chạy trong khung giờ**, **Tối đa mỗi ngày** cho từng loại, giãn cách giữa các lượt.
+
+Các tuỳ chọn khác:
+- **Tài khoản mới/ít hoạt động** – giới hạn ngày bắt đầu từ 30% rồi tăng dần trong 7 ngày. Nên bật cho nick mới.
+- **Tự đóng cửa sổ tự động khi xong** (bật sẵn) – xem [Cửa sổ chạy nền](#cửa-sổ-chạy-nền--nhóm-tab).
+- **Nâng cao: thao tác giống người thật** – *Gõ như người* (gõ từng cụm 1–6 ký tự, bài dài hơn ~800 ký tự thì dán), gõ từ khoá vào ô tìm kiếm của Facebook, cuộn & dừng đọc 3–10 giây trước khi đăng / tham gia, xáo trộn thứ tự nhóm khi tham gia / đánh giá.
+
+Ngoài giờ chạy, lượt chạy tự chờ và **tự chạy tiếp** khi tới giờ (“Ngoài giờ hoạt động – tiếp tục lúc 7:42”). Chạm giới hạn ngày → dừng, phần còn lại để mai.
+
+---
+
+## 14. Cài đặt AI
+
+AI dùng để viết lại bài thành nhiều phiên bản. Tiện ích gọi AI qua **OmniRoute** – cổng AI (tương thích OpenAI) bạn tự chạy trên máy này hoặc máy chủ riêng; OmniRoute chuyển tiếp tới model thật (OpenAI, Claude, Gemini, model miễn phí…).
+
+1. Cài và chạy OmniRoute, thêm ít nhất một nhà cung cấp trong trang quản trị của OmniRoute.
+2. Vào **Cài đặt AI (OmniRoute)**:
+   - **Địa chỉ OmniRoute**: mặc định `http://localhost:20128/v1`. Bản tự host: `https://ten-mien-cua-ban/v1` (thiếu `/v1` tiện ích tự thêm).
+   - **API key (không bắt buộc)**: chỉ cần nếu OmniRoute của bạn bật yêu cầu key (lấy ở OmniRoute → API Keys). Nút **Hiện** để xem, **Xoá key** để xoá.
+   - **Không cần chọn model**: tiện ích gửi model **auto**, OmniRoute tự chọn và tự xoay tua model / nhà cung cấp còn hạn mức.
+3. Bấm **Lưu cài đặt AI** hoặc **Kiểm tra kết nối**. Lần đầu Chrome hỏi **quyền truy cập địa chỉ** OmniRoute → chọn **Cho phép**.
+4. **Nâng cao: model riêng, thời gian chờ**:
+   - **Model hoặc combo riêng** (để trống = auto) – chỉ điền khi muốn ép dùng một combo / model cụ thể; nút **Tải danh sách** để chọn từ OmniRoute.
+   - **Thời gian chờ mỗi lần gọi** (10–600 giây, mặc định 90).
+
+Lỗi thường gặp: *Không kết nối được OmniRoute* (chưa chạy / sai địa chỉ) · *sai hoặc thiếu API key* · *HTTP 404* (thiếu `/v1`) · *429* (hết hạn mức – tiện ích tự chờ và thử lại 1 lần).
+
+> Key chỉ lưu trên máy này và **không** nằm trong file sao lưu. Nội dung bài sẽ được gửi tới OmniRoute và nhà cung cấp phía sau – đừng đưa thông tin nhạy cảm vào bài mẫu.
+
+---
+
+## 15. Sao lưu
+
+- **Xuất JSON** – lưu toàn bộ bài mẫu (kèm ảnh, biến thể AI), bài theo ngày, danh sách nhóm, cài đặt, nhịp chạy, lịch sử ra một file `tien-ich-fb-backup-<ngày giờ>.json`.
+- **Nhập JSON** – khôi phục (ví dụ trên máy mới). **Thay thế toàn bộ** dữ liệu hiện có, có hỏi xác nhận. Nhập được cả file sao lưu tạo bởi bản cũ (FB Group Poster). Hãy dừng lượt đang chạy trước khi nhập.
+- File sao lưu **không chứa API key OmniRoute** – sang máy mới cần nhập lại key (địa chỉ vẫn được giữ).
+- Dòng **dung lượng** cho biết dữ liệu và ảnh đang chiếm bao nhiêu. Nút **Dọn dẹp** xoá ngay nhật ký cũ, ảnh không còn bài nào dùng và dữ liệu tạm của các lượt đã xong. **Không** xoá bài mẫu, danh sách nhóm, lịch sử gửi lời mời (để không gửi trùng) và cài đặt. Việc dọn dẹp này cũng tự chạy mỗi ngày khi không có lượt nào đang chạy.
+
+---
+
+## Thanh tiến trình ở đáy màn hình
+
+- Mọi việc đang chạy hiện ở **một thanh cố định dưới đáy** bảng điều khiển: tên việc, trạng thái, x/y, %, mục đang làm, đếm ngược nghỉ, và các nút **Tạm dừng / Tiếp tục / Bỏ qua / Dừng / Xem tab**.
+- Bấm vào thanh để mở **bảng chi tiết**. Nhiều việc cùng lúc: tối đa 3 hàng, còn lại gom vào “+N”.
+- Lượt đã xong có nút **✕** để đóng khỏi thanh.
+- Nút đang xử lý hiện vòng xoay và bị khoá để tránh bấm hai lần.
+
+## Cửa sổ chạy nền & nhóm tab
+
+- Lượt tự động (đăng bài, tìm/tham gia nhóm, kết bạn, lọc bạn bè, dọn nhóm, lời mời…) chạy trong **một cửa sổ Chrome riêng**, không giành focus – bạn vẫn làm việc khác bình thường.
+- Tab đang bị điều khiển nằm trong một **nhóm tab có màu và tên** cho biết tiến độ, ví dụ “🤖 Đang đăng 3/20”, “🔎 Đang tìm 2/5”, “⏸ Tạm dừng 3/20”, “✅ Xong 20/20”. Trên trang Facebook có viền sáng và dải thông báo “Tiện ích FB đang tự động… – vui lòng không thao tác trên tab này”, kèm nút Tạm dừng / Dừng. Biểu tượng tiện ích cũng hiện huy hiệu tiến độ.
+- **Đừng đóng** cửa sổ đó khi đang chạy (đóng = lượt chạy **tự tạm dừng**; bấm **Tiếp tục** để mở lại), **đừng thu nhỏ** (Chrome làm chậm trang khi thu nhỏ – để nó nằm phía sau cửa sổ khác thì không sao), **đừng đăng xuất Facebook**.
+- Trong lúc chạy tiện ích giữ máy không ngủ; xong thì nhả ra.
+- Xong lượt, nhóm tab hiện “✅ Xong” vài giây rồi **cửa sổ tự đóng** (chỉ cửa sổ do tiện ích mở). Cửa sổ được **giữ lại** nếu Facebook chặn, yêu cầu đăng nhập/xác minh hoặc có lỗi cần xem, hoặc khi bạn vừa xem cửa sổ đó. Tắt tính năng này ở mục **Tốc độ & an toàn → Tự đóng cửa sổ tự động khi xong**.
+
+---
+
+## Lời khuyên chống spam (rất quan trọng)
+
+Facebook phát hiện hành vi hàng loạt. Vi phạm có thể bị **chặn tính năng** (vài giờ – vài tuần), bị xoá bài, bị quản trị viên chặn, nặng hơn là **khoá tài khoản**.
+
+- **Dùng chế độ An toàn**, bật **Tài khoản mới/ít hoạt động** cho nick mới.
+- **Đăng bài**: khoảng 15–25 nhóm/lượt, không quá ~40–50 nhóm/ngày với tài khoản thường; nick mới dưới 10 nhóm/ngày. Chia nhiều lượt trong ngày.
+- **Nội dung khác nhau**: dùng nhiều spintax hoặc AI; đổi ảnh giữa các bài; hạn chế dán cùng một đường link vào mọi bài.
+- **Tham gia nhóm**: ≤ 15 nhóm/ngày, rải ra nhiều buổi; ưu tiên nhóm công khai, điểm Tốt. Đừng vừa vào nhóm đã đăng bài ngay.
+- **Kết bạn**: giữ 10–15 người/lượt, huỷ bớt lời mời cũ chưa được chấp nhận.
+- **Tôn trọng nội quy nhóm**: nhiều nhóm cấm tuyển dụng/quảng cáo hoặc chỉ cho đăng vào ngày nhất định.
+- Tiện ích báo **bị chặn / giới hạn** → nghỉ thật **ít nhất 24–48 giờ** (tham gia nhóm / kết bạn: 2–3 ngày), sau đó giảm số lượng.
+- Mới dùng: chạy **Bán tự động** với 3–5 nhóm và luôn **Chạy thử** trước các thao tác hàng loạt.
+
+> Dùng công cụ tự động có thể vi phạm điều khoản của Facebook. Bạn tự chịu trách nhiệm với tài khoản của mình.
+
+---
+
+## Hỏi đáp & xử lý sự cố
+
+| Gặp gì | Làm gì |
 |---|---|
-| Không tìm thấy ô viết bài – có thể chưa tham gia nhóm | Chưa tham gia nhóm, nhóm chỉ admin được đăng, hoặc Facebook đổi giao diện → kiểm tra thủ công, sửa `composerTrigger` |
-| Chưa tham gia nhóm | Tham gia nhóm trước (hoặc xoá khỏi danh sách) |
-| Không chèn được nội dung | Trình soạn thảo của Facebook đổi → sửa `editor`, thử lại |
-| Ảnh không hiện trong bài viết | Ảnh quá lớn/mạng chậm → tăng `timing.imagesPerFile`, giảm số ảnh |
-| Nút Đăng vẫn bị khoá | Ảnh chưa tải xong hoặc nội dung trống |
-| Facebook giới hạn/chặn | Dừng 24–48h, giảm số nhóm, tăng khoảng chờ |
-| Chưa đăng nhập Facebook | Đăng nhập facebook.com trong chính Chrome này |
-| Quá thời gian xử lý nhóm này (watchdog) | Trang treo/tải chậm; tiện ích tự chuyển sang nhóm kế tiếp |
+| “Không tìm thấy ô viết bài” / “Chưa tham gia nhóm” | Kiểm tra bạn đã là thành viên, nhóm có cho thành viên đăng bài không. Nhóm Mua & bán được tự chuyển sang tab Thảo luận. Nếu nhiều nhóm cùng lỗi, có thể Facebook vừa đổi giao diện – hãy cập nhật bản mới. |
+| Ảnh không lên trong bài | Mạng chậm / ảnh quá nhiều – giảm số ảnh, thử lại. |
+| Nút Đăng vẫn bị khoá | Ảnh chưa tải xong hoặc nội dung trống. |
+| Bài ghi “Thành công” nhưng thực ra đang chờ duyệt | Facebook không hiện thông báo chờ duyệt – xem mục **Theo dõi bài đã đăng** ở Lịch sử. |
+| “Cửa sổ … đã bị đóng → đã tạm dừng” | Bấm **Tiếp tục** để mở lại. Nhóm đang đăng dở được ghi **Lỗi** để tránh đăng trùng – kiểm tra lại nhóm đó. |
+| Cảnh báo “Đừng thu nhỏ cửa sổ” | Bấm **Xem tab** để mở lại cửa sổ, để nó nằm phía sau. |
+| “Ngoài giờ hoạt động – tiếp tục lúc …” | Bình thường: lượt chạy sẽ tự chạy tiếp khi tới giờ. Đổi giờ ở Tốc độ & an toàn. |
+| “Hôm nay đã đủ …” / “Đã đạt giới hạn …” | Đã chạm giới hạn ngày – để mai, hoặc đổi chế độ (cẩn thận). |
+| Không đọc được Google Sheet | Mở Sheet trong chính Chrome này rồi bấm **Tải lại từ Sheet**, hoặc chia sẻ “Bất kỳ ai có đường liên kết”. Giữ `#gid=…` trong link. |
+| “Facebook đã đổi API…” (Lọc bạn bè) | Vào **Lọc bạn bè → Nâng cao → Cài đặt quét & kiểm tra API → Kiểm tra API**; gửi kết quả cho người hỗ trợ / cập nhật bản mới. |
+| Đang “tạm nghỉ” sau khi bị chặn | Hãy nghỉ thật. Chỉ dùng **Bỏ tạm nghỉ** khi chắc chắn. |
+| AI không chạy | Kiểm tra OmniRoute đang chạy, địa chỉ đúng, đã **Cho phép** quyền truy cập; bấm **Kiểm tra kết nối**. |
+| Cần báo lỗi | Bấm **Sao chép nhật ký lỗi** (khung Tiến trình của Chiến dịch, hoặc mục Tìm & tham gia) rồi gửi kèm mô tả. |
 
-| Cửa sổ đăng bài đã bị đóng → đã tạm dừng | Tab đăng bài thực sự đã bị đóng. Bấm **Tiếp tục** để mở lại (tiện ích dùng lại tab đăng bài nếu còn, đóng tab đăng bài thừa). Nhóm đang đăng dở được ghi **Lỗi** (để tránh đăng trùng) – kiểm tra lại nhóm đó. Kéo tab đăng bài sang cửa sổ khác **không** làm tạm dừng. Bản 1.2.1 có lỗi tự tạm dừng dù không đóng gì (tab bị kéo vào cửa sổ chính trong một nhóm tab không tên) – đã sửa ở 1.2.2; các tab “lạc” còn sót từ 1.2.1 có thể đóng tay |
-| Báo lỗi cho người hỗ trợ | Bấm **📋 Sao chép nhật ký lỗi** (khung Tiến trình) rồi dán gửi kèm: gồm 200 sự kiện cửa sổ/tab/nhóm tab và chuyển trạng thái gần nhất |
-| Cảnh báo “Đừng thu nhỏ cửa sổ đăng bài” | Bấm **↗ Xem tab đăng bài** để mở lại cửa sổ (có thể để nó phía sau cửa sổ khác) |
+**Hỏi: Tắt máy / đóng Chrome thì sao?** Lượt chạy dừng lại; mở Chrome lại sẽ ở trạng thái Tạm dừng, bấm Tiếp tục. Lịch tự chạy kết bạn bỏ qua các khung giờ lúc trình duyệt tắt (không chạy bù dồn dập).
 
-Mẹo: cửa sổ đăng bài hoạt động ổn định nhất khi **không bị thu nhỏ** (Chrome làm chậm cửa sổ thu nhỏ).
+**Hỏi: Dùng nhiều nick được không?** Tiện ích dùng nick đang đăng nhập trong Chrome. Muốn nhiều nick, hãy dùng các **hồ sơ (profile) Chrome** khác nhau, mỗi hồ sơ cài tiện ích riêng.
+
+**Hỏi: Có hỗ trợ video, thăm dò, gắn thẻ, đăng ẩn danh?** Chưa – chỉ bài chữ + ảnh.
 
 ---
 
-## 6. Giới hạn đã biết
-- Phụ thuộc giao diện web Facebook: khi Facebook đổi giao diện có thể cần cập nhật `selectors.js`.
-- Chỉ hỗ trợ bài viết chữ + ảnh (chưa hỗ trợ video, thăm dò ý kiến, gắn thẻ, đăng ẩn danh, chọn chủ đề/“bán hàng” trong nhóm).
-- Nhận diện “Chờ duyệt” dựa trên thông báo/thẻ hiển thị (mẫu chữ trong `pendingPatterns`, vùng thẻ trong `pendingCardContainers` của `selectors.js`); nếu Facebook không hiện thông báo, bài có thể được ghi là “Thành công” dù thực tế đang chờ duyệt.
-- Chế độ Tự động chỉ chạy được khi Chrome đang mở (tiện ích giữ máy không ngủ khi đang chạy, nhưng gập máy/hết pin vẫn làm dừng). Nhóm tab và huy hiệu cần Chrome hỗ trợ `tabGroups`; nếu không có sẽ tự bỏ qua.
-- AI: fact-guard dựa trên mẫu nhận dạng (SĐT, email, link, số + đơn vị, ngày); không kiểm tra được tên địa danh, tên công ty hay số viết bằng chữ. Phát hiện gần trùng dựa trên so khớp từ, không hiểu nghĩa. Ảnh dán từ địa chỉ URL chỉ tải được khi trang web cho phép.
+## Quyền riêng tư
 
-## 7. Cấu trúc thư mục
+- Tiện ích thao tác trên giao diện facebook.com bằng **phiên đăng nhập sẵn có trong Chrome** – không hỏi, không lưu mật khẩu, không dùng access token.
+- Mọi dữ liệu (bài mẫu, ảnh, danh sách, lịch sử, kết quả lọc…) **chỉ lưu trên máy bạn** (`chrome.storage.local` và IndexedDB). Không có máy chủ của tiện ích, không gửi dữ liệu đi đâu.
+- Ngoại lệ do bạn chủ động bật: nội dung bài gửi tới **OmniRoute** khi dùng AI; tiện ích đọc **Google Sheet** bạn dán vào và (nếu bạn cài Apps Script) ghi kết quả vào chính Sheet đó.
+- Gỡ tiện ích trong `chrome://extensions` sẽ xoá toàn bộ dữ liệu của nó – hãy **Xuất JSON** trước nếu muốn giữ.
+
+---
+
+## Dành cho người phát triển
+
+Mã nguồn: <https://github.com/Tuanh4198/fb_group_post>. Tiện ích Chrome Manifest V3, JavaScript thuần, không cần build. Ghi chú kỹ thuật chi tiết theo từng phiên bản nằm ở [README_VI.md](README_VI.md).
+
+### Cấu trúc thư mục
+
 ```
 manifest.json          Khai báo tiện ích (MV3)
-background.js          Service worker: hàng đợi, cửa sổ đăng bài riêng, nhóm tab/huy hiệu, giữ máy thức, delay (chrome.alarms), chu kỳ, lịch sử
-content/selectors.js   ★ Cấu hình selector & mẫu chữ (sửa khi Facebook đổi giao diện)
-content/poster.js      Tự động điền nội dung, ảnh, bấm Đăng trên trang nhóm
-dashboard.html/.css/.js  Bảng điều khiển
-lib/common.js          Spintax, chuẩn hoá & chống trùng link nhóm, chu kỳ đăng, bài theo ngày, CSV…
-lib/db.js              Lưu ảnh trong IndexedDB
-lib/ai.js              Gọi Gemini API, chọn model, fact-guard, chia lô, kiểm tra trùng, kho biến thể
+background.js          Service worker: chiến dịch đăng bài, cửa sổ chạy nền, nhóm tab/huy hiệu, lịch sử, dọn dẹp
+bg-finder.js           Tìm / chấm điểm / tham gia nhóm
+bg-friends.js          Kết bạn hàng loạt (Sheet, hàng đợi, lịch tự chạy, ghi Sheet)
+bg-ffilter.js          Lọc bạn bè: tải bạn bè / tương tác, huỷ kết bạn
+bg-tools.js            Dọn nhóm, yêu cầu chờ duyệt, lời mời, ứng viên, theo dõi bài đã đăng
+content/selectors.js   ★ Selector & mẫu chữ nhận diện giao diện Facebook (sửa khi Facebook đổi giao diện)
+content/poster.js      Điền nội dung, ảnh, bấm Đăng trên trang nhóm (kể cả tab Thảo luận của nhóm Mua & bán)
+content/finder.js      Đọc trang tìm nhóm / Giới thiệu, bấm Tham gia
+content/friend.js      Bấm Thêm bạn bè ở đầu trang cá nhân
+content/ffilter.js     Gọi API nội bộ trong tab facebook.com
+content/tools.js       Thao tác cho Dọn nhóm / Lời mời / Ứng viên
+dashboard.html/.css/.js  Bảng điều khiển; *-ui.js: từng mục (finder, friends, ffilter, tools, pacing), ui-common.js: thanh đáy
+lib/                   Logic dùng chung: common (spintax, nhóm, CSV), ai (OmniRoute), pacing (nhịp chạy), finder, friends,
+                       ffilter, fbapi*, tools, cleanup, db (IndexedDB ảnh)
 icons/                 Biểu tượng
+release.bat / release.ps1  Đóng gói & phát hành
 ```
+
+Quy ước: không tạo file/thư mục bắt đầu bằng `_` trong thư mục tiện ích (Chrome không cho phép).
+
+### Chạy kiểm thử
+
+Bộ kiểm thử dùng Node.js ≥ 18 (`node:test`) và `jsdom`, đặt ở một thư mục riêng cạnh thư mục tiện ích và trỏ tới tiện ích qua biến `EXT_DIR`:
+
+```bash
+cd fbgp-test
+npm install                       # cài jsdom
+EXT_DIR=/duong/dan/toi/tien-ich node validate.js     # kiểm tra tĩnh: manifest, cú pháp JS, file thiếu
+EXT_DIR=/duong/dan/toi/tien-ich TZ=UTC node --test --test-timeout=60000 *.test.js
+```
+
+Hãy chạy đủ bộ kiểm thử (phải xanh hết) trước khi gửi thay đổi.
+
+### Phát hành (release.bat / release.ps1)
+
+Cần `git` và GitHub CLI (`gh`) đã đăng nhập (`winget install GitHub.cli` rồi `gh auth login`).
+
+1. Bấm đúp **`release.bat`** (hoặc chạy `.\release.ps1 "ghi chú thay đổi"` trong PowerShell), nhập ghi chú.
+2. Script sẽ: commit thay đổi → `git pull --rebase` → nếu tag `v<phiên bản>` đã có thì **tự tăng số cuối** trong `manifest.json` → đóng gói `dist\tien-ich-fb-<phiên bản>.zip` (bỏ `.git`, tài liệu `.md`, script, `dist`) → đẩy code + tag → tạo GitHub Release “**Tiện ích FB <phiên bản>**” kèm file zip và hướng dẫn cài.
+3. `release.ps1` chạy được trên Windows PowerShell 5.1; file lưu dạng UTF-8 có BOM, xuống dòng CRLF – giữ nguyên định dạng này khi sửa.
+
+Script phát hành dành cho chủ dự án (cần quyền đẩy lên nhánh `main`).
+
+### Đóng góp
+
+Nhánh `main` được bảo vệ – chỉ chủ dự án merge.
+
+1. **Fork** repo về tài khoản của bạn, tạo nhánh mới (ví dụ `sua-loi-dang-anh`).
+2. Sửa code, cập nhật `README.md` / `README_VI.md` nếu thay đổi cách dùng, chạy bộ kiểm thử.
+3. Tạo **Pull Request** vào `main` của repo gốc, mô tả thay đổi và cách đã kiểm tra.
+4. Chủ dự án xem và merge; bản phát hành mới được tạo bằng `release.bat`.
+
+Khi Facebook đổi giao diện, phần lớn việc sửa nằm ở `content/selectors.js` (nút, ô nhập, mẫu chữ) và `lib/fbapi-config.js` (truy vấn API nội bộ cho Lọc bạn bè) – xem chi tiết trong README_VI.md.

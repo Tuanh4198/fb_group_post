@@ -1,6 +1,8 @@
-/* Bảng điều khiển FB Group Poster */
+/* Bảng điều khiển Tiện ích FB */
 (function () {
   'use strict';
+  /** Hẹn giờ lặp chỉ chạy khi trang đang hiện (ui-common.js); thiếu ui-common -> setInterval thường. */
+  function every(fn, ms) { return window.FBGPUI && window.FBGPUI.every ? window.FBGPUI.every(fn, ms) : setInterval(fn, ms); }
   const C = window.FBGPCommon;
   const DB = window.FBGPDB;
   const AI = window.FBGPAI;
@@ -23,8 +25,8 @@
     tplEdit: null,   // { id, images: [{id,name,type,dataUrl,size,isNew}] }
     glEditId: null,
     excluded: new Set(),
-    aiKey: '',                 // chỉ trong chrome.storage.local["aiApiKey"]
-    aiSettings: { model: '' }, // chrome.storage.local["aiSettings"] (không chứa key)
+    aiKey: '',                 // API key OmniRoute (tuỳ chọn) – chỉ trong chrome.storage.local["aiRouteKey"]
+    aiSettings: { baseUrl: '', model: '', timeoutSec: 90 }, // chrome.storage.local["aiSettings"] (không chứa key)
     aiCards: [],               // [{ text, busy }]
     aiBusy: false,
     postLog: {},               // groupPostLog: bài đã đăng theo nhóm (14 ngày)
@@ -41,14 +43,29 @@
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   }
+  /** Biểu tượng SVG từ sprite trong dashboard.html (dùng trong innerHTML của nút). */
+  function ico(name) {
+    return '<svg class="i" aria-hidden="true"><use href="#i-' + name + '"/></svg>';
+  }
   let toastTimer = null;
   function toast(msg, isErr) {
     const t = $('#toast');
+    // hộp thoại mở nằm ở top layer, che mọi thứ ngoài nó -> đưa toast vào trong hộp thoại
+    const host = $('dialog[open]') || document.body;
+    if (t.parentNode !== host) host.appendChild(t);
     t.textContent = msg;
     t.className = 'toast' + (isErr ? ' error' : '');
     clearTimeout(toastTimer);
     toastTimer = setTimeout(function () { t.classList.add('hidden'); }, isErr ? 6000 : 3000);
   }
+  /** Nút đang chạy: vòng xoay + nhãn, khoá bấm lặp, hàng ở thanh đáy (ui-common.js); thiếu ui-common -> chạy thẳng. */
+  function busy(btn, fn, o) {
+    if (window.FBGPUI) return window.FBGPUI.withLoading(btn, fn, o);
+    try { return Promise.resolve(fn()).catch(function (err) { toast(err.message, true); }); } catch (err) { toast(err.message, true); return Promise.resolve(); }
+  }
+  /** Việc ngắn có tiến trình ở thanh đáy (AI tạo bài…). */
+  function dockTask(id, o) { if (window.FBGPUI) window.FBGPUI.task(id, o); }
+  function dockEnd(id, msg, isErr) { if (window.FBGPUI) window.FBGPUI.endTask(id, msg, isErr); }
   function fmtSize(n) {
     if (!n) return '';
     if (n < 1024 * 1024) return Math.round(n / 1024) + ' KB';
@@ -81,6 +98,8 @@
   function badge(status) {
     return '<span class="badge st-' + esc(status) + '">' + esc(C.STATUS_LABELS[status] || status) + '</span>';
   }
+  /** Mục "Tốc độ & an toàn" (pacing-ui.js) – null nếu chưa nạp. */
+  function PUI() { return window.FBGPPacingUI && window.FBGPPacingUI.ready ? window.FBGPPacingUI : null; }
   function isRunActive() {
     return S.runState && (S.runState.status === 'running' || S.runState.status === 'paused');
   }
@@ -92,8 +111,10 @@
     if (name === 'campaign') renderCampaignSetup();
     if (name === 'history') renderHistory();
     location.hash = name;
+    document.dispatchEvent(new CustomEvent('fbgp:tab', { detail: name }));
   }
   $$('#nav button').forEach(function (b) { b.addEventListener('click', function () { showTab(b.dataset.tab); }); });
+  document.addEventListener('fbgp:goto', function (e) { if (e.detail && $('#tab-' + e.detail)) showTab(e.detail); });
 
   // ============================================================ BÀI VIẾT MẪU
   function renderTemplateList() {
@@ -124,9 +145,10 @@
     if (!item) return;
     const id = item.dataset.id;
     const act = e.target.dataset.act || 'edit';
+    const b = e.target.closest('button');
     if (act === 'edit') openTemplate(id);
-    else if (act === 'dup') duplicateTemplate(id);
-    else if (act === 'del') deleteTemplate(id);
+    else if (act === 'dup') busy(b, function () { return duplicateTemplate(id); }, 'Đang nhân bản…');
+    else if (act === 'del') busy(b, function () { return deleteTemplate(id); }, 'Đang xoá…');
   });
 
   async function openTemplate(id) {
@@ -273,11 +295,14 @@
     return added;
   }
 
-  $('#tplImageInput').addEventListener('change', async function (e) {
+  $('#tplImageInput').addEventListener('change', function (e) {
+    const __b = null;
+    busy(__b, async function () {
     if (!S.tplEdit) return;
     const files = Array.from(e.target.files || []);
     e.target.value = '';
     await addImageBlobs(files);
+    }, 'Đang thêm ảnh…');
   });
 
   // ------------------------------------------------ dán / kéo-thả ảnh
@@ -385,7 +410,9 @@
   $('#tplForm').addEventListener('dragleave', function (e) { if (e.target === zone) zone.classList.remove('over'); });
   $('#tplForm').addEventListener('drop', function (e) { handleDrop(e); });
 
-  $('#tplPasteBtn').addEventListener('click', async function () {
+  $('#tplPasteBtn').addEventListener('click', function () {
+    const __b = this;
+    busy(__b, async function () {
     if (!S.tplEdit) return;
     if (!navigator.clipboard || !navigator.clipboard.read) { toast('Trình duyệt không hỗ trợ đọc clipboard – hãy bấm vào ô dán rồi Ctrl+V', true); return; }
     let items;
@@ -406,12 +433,15 @@
     if (blobs.length) await addImageBlobs(blobs);
     else if (srcs.length) await addFromSrcs(srcs);
     else toast('Clipboard không có ảnh. Hãy chuột phải vào ảnh → “Sao chép hình ảnh” rồi thử lại.', true);
+    }, 'Đang dán ảnh…');
   });
 
   $('#tplNew').addEventListener('click', function () { openTemplate(null); });
   $('#tplCancel').addEventListener('click', closeTemplateEditor);
 
-  $('#tplForm').addEventListener('submit', async function (e) {
+  $('#tplForm').addEventListener('submit', function (e) {
+    const __b = $('#tplForm [type=submit]');
+    busy(__b, async function () {
     e.preventDefault();
     if (!S.tplEdit) return;
     const name = $('#tplName').value.trim();
@@ -443,6 +473,7 @@
     } catch (err) {
       toast('Lỗi khi lưu: ' + err.message, true);
     }
+    }, 'Đang lưu…');
   });
 
   async function duplicateTemplate(id) {
@@ -499,8 +530,8 @@
       const g = AI.verifyFacts(facts, c.text);
       return '<div class="ai-card' + (g.ok ? '' : ' bad') + '" data-i="' + i + '">' +
         '<div class="ai-card-head"><span>Biến thể #' + (i + 1) + ' <span class="muted small">· ' + String(c.text || '').length + ' ký tự</span></span>' +
-        '<span class="row gap"><button type="button" class="btn small" data-ai="regen"' + (c.busy ? ' disabled' : '') + '>' + (c.busy ? '⏳ Đang tạo…' : '🔄 Tạo lại') + '</button>' +
-        '<button type="button" class="btn small danger" data-ai="del">🗑 Xoá</button></span></div>' +
+        '<span class="row gap"><button type="button" class="btn small" data-ai="regen"' + (c.busy ? ' disabled' : '') + '>' + (c.busy ? '<span class="spin" aria-hidden="true"></span>Đang tạo…' : ico('refresh') + 'Tạo lại') + '</button>' +
+        '<button type="button" class="btn small danger" data-ai="del">' + ico('trash') + 'Xoá</button></span></div>' +
         '<textarea rows="7" data-ai="text">' + esc(c.text) + '</textarea>' +
         '<div class="guard">' + guardHtml(g) + '</div></div>';
     }).join('');
@@ -522,44 +553,56 @@
     const n = t ? (t.variants || []).length : 0;
     $('#aiSavedInfo').textContent = n ? 'Đã lưu ' + n + ' biến thể AI' : '';
   }
+  /** Cấu hình gọi OmniRoute (địa chỉ, key, model, thời gian chờ) + tuỳ chọn riêng. */
+  function aiCfg(extra) {
+    return Object.assign({ baseUrl: S.aiSettings.baseUrl || AI.DEFAULT_BASE, apiKey: S.aiKey, model: S.aiSettings.model || AI.DEFAULT_MODEL,
+      timeoutSec: S.aiSettings.timeoutSec || AI.DEFAULT_TIMEOUT_SEC }, extra || {});
+  }
+  function aiOk() { return AI.configured(S.aiSettings); }
   function aiReady() {
-    if (!S.aiKey) { toast(AI.MESSAGES.no_key, true); return false; }
+    if (!aiOk()) { toast(AI.MESSAGES.no_config, true); return false; }
     if (!$('#tplContent').value.trim()) { toast('Hãy nhập nội dung bài gốc trước', true); return false; }
     return true;
   }
   function aiOpts(extra) {
-    return Object.assign({
-      apiKey: S.aiKey, model: S.aiSettings.model || AI.DEFAULT_MODEL, text: $('#tplContent').value,
+    return aiCfg(Object.assign({
+      text: $('#tplContent').value,
       tone: $('#aiTone').value, extra: $('#aiExtra').value,
-      onRetry: function (ms) { $('#aiGenStatus').textContent = '⏳ Gemini báo quá tải, thử lại sau ' + Math.ceil(ms / 1000) + ' giây…'; }
-    }, extra || {});
+      onRetry: function (ms) { $('#aiGenStatus').textContent = '⏳ OmniRoute báo quá tải, thử lại sau ' + Math.ceil(ms / 1000) + ' giây…'; }
+    }, extra || {}));
   }
 
   $('#aiOpenBtn').addEventListener('click', function () {
     $('#aiPanel').classList.toggle('hidden');
-    if (!S.aiKey) $('#aiGenStatus').innerHTML = '<span class="err">Chưa có API key – vào mục 🤖 Cài đặt AI để nhập.</span>';
+    if (!aiOk()) $('#aiGenStatus').innerHTML = '<span class="err">Chưa cấu hình OmniRoute – vào mục Cài đặt AI để nhập địa chỉ và chọn model.</span>';
   });
 
-  $('#aiGenBtn').addEventListener('click', async function () {
+  $('#aiGenBtn').addEventListener('click', function () {
+    const __b = this;
+    busy(__b, async function () {
     if (S.aiBusy || !aiReady()) return;
     const n = Math.max(3, Math.min(10, parseInt($('#aiCount').value, 10) || 5));
     $('#aiCount').value = n;
     S.aiBusy = true;
     $('#aiGenBtn').disabled = true;
     $('#aiGenStatus').textContent = '⏳ Đang tạo ' + n + ' biến thể bằng ' + (S.aiSettings.model || AI.DEFAULT_MODEL) + '…';
+    dockTask('ai-var', { label: 'Đang tạo ' + n + ' biến thể', detail: S.aiSettings.model || AI.DEFAULT_MODEL });
     try {
       const list = await AI.generateVariants(aiOpts({ count: n }));
       list.forEach(function (v) { S.aiCards.push({ text: v }); });
       renderAiCards();
       const facts = baseFacts();
       const bad = list.filter(function (v) { return !AI.verifyFacts(facts, v).ok; }).length;
+      dockEnd('ai-var', 'Đã tạo ' + list.length + ' biến thể');
       $('#aiGenStatus').textContent = '✅ Đã tạo ' + list.length + ' biến thể' + (bad ? ' – ' + bad + ' biến thể thiếu thông tin (đánh dấu đỏ)' : '') + '. Sửa nếu cần rồi bấm “Lưu các biến thể”.';
     } catch (err) {
       $('#aiGenStatus').innerHTML = '<span class="err">❌ ' + esc(err.message) + '</span>';
+      dockEnd('ai-var', 'Lỗi tạo biến thể: ' + err.message, true);
     } finally {
       S.aiBusy = false;
       $('#aiGenBtn').disabled = false;
     }
+    }, { label: 'Đang tạo biến thể…', dock: false });
   });
 
   $('#aiVariants').addEventListener('input', function (e) {
@@ -604,8 +647,10 @@
     renderAiCards();
   });
 
-  $('#aiSaveBtn').addEventListener('click', async function () {
-    if (!S.tplEdit || !S.tplEdit.id) { toast('Hãy bấm “💾 Lưu bài mẫu” trước (bài mẫu mới chưa được lưu)', true); return; }
+  $('#aiSaveBtn').addEventListener('click', function () {
+    const __b = this;
+    busy(__b, async function () {
+    if (!S.tplEdit || !S.tplEdit.id) { toast('Hãy bấm “Lưu bài mẫu” trước (bài mẫu mới chưa được lưu)', true); return; }
     const tpl = S.templates.find(function (x) { return x.id === S.tplEdit.id; });
     if (!tpl) return;
     const facts = baseFacts();
@@ -618,6 +663,7 @@
     renderTemplateList();
     updateAiSavedInfo();
     toast('Đã lưu ' + texts.length + ' biến thể cho “' + tpl.name + '”');
+    }, 'Đang lưu…');
   });
 
   // ============================================================ DANH SÁCH NHÓM
@@ -701,7 +747,9 @@
     }).join('');
   }
 
-  $('#glList').addEventListener('click', async function (e) {
+  $('#glList').addEventListener('click', function (e) {
+    const __b = e.target.closest('button');
+    busy(__b, async function () {
     const item = e.target.closest('.item');
     if (!item) return;
     const id = item.dataset.id;
@@ -723,6 +771,7 @@
       await save({ groupLists: S.groupLists, settings: S.settings });
       if (S.glEditId === id) closeGroupList(); else { renderGroupLists(); if (S.glEditId) renderGlTable(); }
     }
+    }, 'Đang lưu…');
   });
 
   function openGroupList(id) {
@@ -823,6 +872,10 @@
           if (others.length > 3) badges += '<span class="gl-badge gl-badge--more" title="' + esc(others.slice(3).map(function (o) { return o.name; }).join(', ')) + '">+' + (others.length - 3) + '</span>';
           if (selfDup) badges += '<span class="gl-badge gl-badge--self">Trùng trong danh sách này</span>';
           if (S.glNewKeys.has(k)) badges += '<span class="gl-badge gl-badge--new">Mới</span>';
+          if (g.quality && g.quality.score != null) {
+            badges += '<span class="gl-badge gl-badge--q gl-badge--q-' + esc(g.quality.label || 'medium') + '" title="Điểm đánh giá nhóm, ngày ' +
+              esc(C.formatDateVi(C.localDate(g.quality.reviewedAt))) + '">Điểm ' + esc(g.quality.score) + '</span>';
+          }
           return '<tr class="' + cls.join(' ') + '" data-idx="' + i + '" data-key="' + esc(k) + '">' +
             '<td class="gl-col-check"><input type="checkbox" class="gl-row-check" data-idx="' + i + '"' + (S.glSel.has(i) ? ' checked' : '') + ' aria-label="Chọn nhóm ' + esc(g.id) + '"></td>' +
             '<td class="gl-idx">' + (i + 1) + '</td>' +
@@ -861,8 +914,8 @@
     r.setAttribute('role', 'status');
     r.innerHTML = '<div class="gl-toast__msg">' + msg + '</div>' + (detailsHtml || '') +
       '<div class="gl-toast__actions">' +
-      (undo ? '<button type="button" class="btn small gl-undo-btn" data-gl-act="undo">↶ Hoàn tác</button>' : '') +
-      '<button type="button" class="btn small ghost gl-toast-close" data-gl-act="dismiss" aria-label="Đóng thông báo">✕</button></div>';
+      (undo ? '<button type="button" class="btn small gl-undo-btn" data-gl-act="undo">' + ico('undo') + 'Hoàn tác</button>' : '') +
+      '<button type="button" class="btn small ghost gl-toast-close" data-gl-act="dismiss" aria-label="Đóng thông báo">' + ico('close') + '</button></div>';
     r.hidden = false;
   }
 
@@ -954,7 +1007,7 @@
     if (!idxs.length) { toast('Không có nhóm nào trùng với danh sách khác'); return; }
     S.glSel = new Set(idxs);
     renderGlTable();
-    toast('Đã chọn ' + idxs.length + ' nhóm trùng. Kiểm tra lại rồi bấm “🗑 Xóa đã chọn” để xóa khỏi danh sách này.');
+    toast('Đã chọn ' + idxs.length + ' nhóm trùng. Kiểm tra lại rồi bấm “Xóa đã chọn” để xóa khỏi danh sách này.');
   }
 
   function renderGlParse() {
@@ -985,12 +1038,12 @@
   });
   $('#glForm').addEventListener('click', function (e) {
     const t = e.target;
-    if (t.closest('#glAddBtn')) { glAddFromInput(); return; }
+    if (t.closest('#glAddBtn')) { busy($('#glAddBtn'), function () { return glAddFromInput(); }, 'Đang thêm nhóm…'); return; }
     const actEl = t.closest('[data-gl-act]');
     const act = actEl && actEl.getAttribute('data-gl-act');
     if (act === 'undo') glUndo();
     else if (act === 'dismiss') glHideResult();
-    else if (act === 'del-selected') glDeleteRows(Array.from(S.glSel));
+    else if (act === 'del-selected') busy(actEl, function () { return glDeleteRows(Array.from(S.glSel)); }, 'Đang xoá…');
     else if (act === 'select-dups') glSelectDuplicates();
     else if (t.closest('.gl-del-btn')) glDeleteRows([+t.closest('.gl-del-btn').dataset.idx]);
   });
@@ -1021,7 +1074,9 @@
   });
   $('#glNew').addEventListener('click', function () { openGroupList(null); });
   $('#glCancel').addEventListener('click', closeGroupList);
-  $('#glForm').addEventListener('submit', async function (e) {
+  $('#glForm').addEventListener('submit', function (e) {
+    const __b = $('#glForm [type=submit]');
+    busy(__b, async function () {
     e.preventDefault();
     const name = $('#glName').value.trim();
     if (!name) { toast('Vui lòng nhập tên danh sách', true); return; }
@@ -1042,6 +1097,7 @@
     renderGroupLists();
     renderGlTable();
     toast('Đã lưu danh sách “' + name + '” (' + groups.length + ' nhóm)' + (plan && plan.invalid.length ? ' – ' + plan.invalid.length + ' dòng lỗi bị bỏ qua' : ''));
+    }, 'Đang lưu…');
   });
 
   // ============================================================ CHIẾN DỊCH
@@ -1177,7 +1233,7 @@
     const groups = selectedGroups();
     const n = Math.min(groups.length, S.settings.maxGroups);
     $('#cpGroupCount').textContent = groups.length + '/' + selectedGroupsAll().length;
-    const avg = (S.settings.delayMin + S.settings.delayMax) / 2;
+    const avg = PUI() ? PUI().avgPostSec(n) : (S.settings.delayMin + S.settings.delayMax) / 2;
     const estMin = Math.round((n * (avg + 40)) / 60);
     const tpl = currentTpl();
     let html = 'Sẽ đăng <b>' + n + '</b> nhóm' + (groups.length > n ? ' (cắt bớt ' + (groups.length - n) + ' nhóm do giới hạn)' : '') +
@@ -1188,7 +1244,7 @@
     $('#cpVariantCount').textContent = nv + ' biến thể';
     if (S.settings.contentSource === 'variants') {
       html += '<br>Nguồn: <b>' + nv + ' biến thể đã lưu</b>, xoay vòng ngẫu nhiên' + (nv && n > nv ? ' (mỗi biến thể dùng ~' + Math.ceil(n / nv) + ' lần)' : '');
-      if (!nv) html += '<br><span class="err">Bài mẫu này chưa có biến thể đã lưu – hãy tạo bằng “✨ AI tạo biến thể”.</span>';
+      if (!nv) html += '<br><span class="err">Bài mẫu này chưa có biến thể đã lưu – hãy tạo bằng “AI tạo biến thể”.</span>';
     } else if (S.settings.contentSource === 'ai') {
       html += '<br>Nguồn: <b>AI tạo theo số nhóm</b> – ' + n + ' bài riêng cho ' + n + ' nhóm, tạo & duyệt trước khi đăng.';
     }
@@ -1199,7 +1255,7 @@
     const today = todayPosted();
     const msgs = [];
     if (S.settings.maxGroups > 25) msgs.push('Giới hạn ' + S.settings.maxGroups + ' nhóm/lượt là khá cao – nguy cơ bị Facebook chặn tính năng đăng bài.');
-    if (S.settings.delayMin < 45) msgs.push('Khoảng chờ tối thiểu dưới 45 giây là rủi ro cao.');
+    if (!PUI() && S.settings.delayMin < 45) msgs.push('Khoảng chờ tối thiểu dưới 45 giây là rủi ro cao.');
     if (today + n > 50) msgs.push('Hôm nay bạn đã đăng ' + today + ' nhóm; thêm ' + n + ' nữa có thể vượt ngưỡng an toàn.');
     warn.innerHTML = msgs.map(esc).join('<br>');
     warn.classList.toggle('hidden', !msgs.length);
@@ -1308,10 +1364,13 @@
     if (added) { toast('Đã thêm ' + added + ' ảnh cho bài ngày ' + C.formatDateVi(S.dp.date)); await dpSave(); }
     return added;
   }
-  $('#dpImageInput').addEventListener('change', async function (e) {
+  $('#dpImageInput').addEventListener('change', function (e) {
+    const __b = null;
+    busy(__b, async function () {
     const files = Array.from(e.target.files || []);
     e.target.value = '';
     await dpAddBlobs(files);
+    }, 'Đang thêm ảnh…');
   });
   function dpPasteOrDrop(dt, e) {
     const r = readTransfer(dt || {});
@@ -1327,7 +1386,9 @@
   $('#dpBox').addEventListener('dragover', function (e) { e.preventDefault(); $('#dpPasteZone').classList.add('over'); });
   $('#dpBox').addEventListener('dragleave', function () { $('#dpPasteZone').classList.remove('over'); });
   $('#dpBox').addEventListener('drop', function (e) { $('#dpPasteZone').classList.remove('over'); dpPasteOrDrop(e.dataTransfer, e); });
-  $('#dpClear').addEventListener('click', async function () {
+  $('#dpClear').addEventListener('click', function () {
+    const __b = this;
+    busy(__b, async function () {
     const d = dpPost();
     if (!d && !S.dp.images.length) return;
     if (!confirm('Xoá bài của ngày ' + C.formatDateVi(S.dp.date) + ' (gồm ảnh và biến thể)?')) return;
@@ -1338,6 +1399,7 @@
     await save({ dailyPosts: S.dailyPosts });
     renderDaily();
     updateCampaignSummary();
+    }, 'Đang xoá…');
   });
   $('#dpBox').addEventListener('click', async function (e) {
     if (!e.target.closest('#dpVarClear')) return;
@@ -1347,16 +1409,18 @@
     await save({ dailyPosts: S.dailyPosts });
     renderDaily(); updateCampaignSummary();
   });
-  $('#dpAiBtn').addEventListener('click', async function () {
+  $('#dpAiBtn').addEventListener('click', function () {
+    const __b = this;
+    busy(__b, async function () {
     const text = $('#dpContent').value;
-    if (!S.aiKey) { toast(AI.MESSAGES.no_key, true); return; }
+    if (!aiOk()) { toast(AI.MESSAGES.no_config, true); return; }
     if (!text.trim()) { toast('Hãy nhập nội dung bài trước', true); return; }
-    const btn = this;
+    const btn = __b;
     btn.disabled = true;
     $('#dpAiStatus').textContent = '⏳ Đang tạo biến thể…';
     try {
       await dpSave();
-      const list = await AI.generateVariants({ apiKey: S.aiKey, model: S.aiSettings.model || AI.DEFAULT_MODEL, text: text, tone: S.settings.aiTone || 'pro', extra: S.settings.aiExtra || '', count: 5 });
+      const list = await AI.generateVariants(aiCfg({ text: text, tone: S.settings.aiTone || 'pro', extra: S.settings.aiExtra || '', count: 5 }));
       const facts = AI.extractFacts(AI.spintaxBase(text));
       const ok = list.filter(function (v) { return AI.verifyFacts(facts, v).ok; });
       const d = dpPost();
@@ -1367,6 +1431,7 @@
     } catch (err) {
       $('#dpAiStatus').textContent = '❌ ' + err.message;
     } finally { btn.disabled = false; }
+    }, 'Đang tạo biến thể…');
   });
   /** Xoá bản nháp bài theo ngày cũ hơn 30 ngày (kèm ảnh trong IndexedDB). */
   async function pruneDaily() {
@@ -1383,7 +1448,9 @@
   // ------------------------------------------------ chu kỳ: đăng tiếp phần còn lại / bắt đầu lại
   $('#cpOnlyRemaining').addEventListener('change', function () { renderGroupPicker(); save({ settings: S.settings }); });
   $('#cpCycleMode').addEventListener('change', function () { readCampaignForm(); renderGroupPicker(); save({ settings: S.settings }); });
-  $('#cpCycleReset').addEventListener('click', async function () {
+  $('#cpCycleReset').addEventListener('click', function () {
+    const __b = this;
+    busy(__b, async function () {
     readCampaignForm();
     const ids = S.settings.selectedListIds.slice();
     if (!ids.length) { toast('Chọn danh sách nhóm trước', true); return; }
@@ -1392,6 +1459,7 @@
     await save({ postCycles: S.cycles });
     renderGroupPicker();
     toast('Đã bắt đầu lại chu kỳ');
+    }, 'Đang đặt lại…');
   });
   /** Đăng tiếp phần còn lại: dùng lại thiết lập lần trước, chỉ các nhóm chưa đăng, không hỏi lại. */
   function continueRemaining(listIds) {
@@ -1444,30 +1512,83 @@
     const tpl = currentTpl();
     const queue = aiQueue();
     const n = queue.length;
-    $('#cpStart').textContent = isAi ? '✅ Duyệt tất cả & Bắt đầu đăng' : '▶ Bắt đầu đăng';
-    if (!isAi) { $('#cpReviewBox').classList.add('hidden'); return; }
-    $('#cpAiGen').textContent = '✨ Tạo ' + n + ' bài cho ' + n + ' nhóm';
+    $('#cpStart').innerHTML = isAi ? ico('check') + 'Duyệt bài &amp; Bắt đầu đăng' : ico('play') + 'Bắt đầu đăng';
+    if (!isAi) { $('#cpReviewOpen').classList.add('hidden'); closeReviewDlg(); return; }
+    $('#cpAiGen').innerHTML = ico('spark') + 'Tạo ' + n + ' bài cho ' + n + ' nhóm';
     $('#cpAiGen').disabled = !n || !tpl || S.aiBusy;
     if (tpl && n) {
       const poolN = Object.keys(poolFill(tpl, queue).rows).length;
       const need = n - poolN;
       const est = AI.estimateUsage(AI.spintaxBase(tpl.content), need, S.settings.aiChunk);
       $('#cpAiEstimate').innerHTML = (poolN ? 'Lấy <b>' + poolN + '</b> bài từ kho biến thể, ' : '') +
-        (need ? 'AI tạo thêm <b>' + need + '</b> bài → Sẽ gọi Gemini <b>' + est.calls + '</b> lần (~' + est.totalTokens.toLocaleString('vi-VN') + ' token' +
-          (est.calls > 1 ? ', chia ' + est.plan.join(' + ') + ' bài' : '') + ')' : 'không cần gọi Gemini.') +
-        (need && !S.aiKey ? '<br><span class="err">Chưa có API key – vào mục 🤖 Cài đặt AI.</span>' : '');
+        (need ? 'AI tạo thêm <b>' + need + '</b> bài → Sẽ gọi AI <b>' + est.calls + '</b> lần (~' + est.totalTokens.toLocaleString('vi-VN') + ' token' +
+          (est.calls > 1 ? ', chia ' + est.plan.join(' + ') + ' bài' : '') + ')' : 'không cần gọi AI.') +
+        (need && !aiOk() ? '<br><span class="err">Chưa cấu hình OmniRoute – vào mục Cài đặt AI.</span>' : '');
     } else {
       $('#cpAiEstimate').textContent = !tpl ? 'Chọn bài viết mẫu.' : 'Chọn ít nhất 1 nhóm.';
     }
-    renderReview(tpl, queue);
+    syncReview(tpl, queue);
   }
 
   function checkStatusHtml(r) {
-    const cls = r.status === 'ok' ? 'chk-ok' : r.status === 'warn' ? 'chk-warn' : 'chk-fail';
-    const label = r.status === 'ok' ? '✔ Đạt' : r.status === 'warn' ? '⚠ Lưu ý' : '✖ Chưa đạt → sẽ dùng bài gốc';
-    return '<div class="' + cls + '">' + label + '</div>' +
-      (r.issues && r.issues.length ? '<div class="small">' + r.issues.map(esc).join('<br>') + '</div>' : '') +
-      '<span class="src-tag">' + (r.source === 'pool' ? 'Kho biến thể' : r.edited ? 'AI (đã sửa)' : 'AI tạo mới') + '</span>';
+    const cls = r.status === 'ok' ? 'ok' : r.status === 'warn' ? 'warn' : 'bad';
+    const label = r.status === 'ok' ? 'Đạt' : r.status === 'warn' ? 'Lưu ý' : 'Chưa đạt → dùng bài gốc';
+    return '<span class="pill ' + cls + '">' + label + '</span>' +
+      '<span class="src-tag">' + (r.source === 'pool' ? 'Kho biến thể' : r.edited ? 'AI (đã sửa)' : 'AI tạo mới') + '</span>' +
+      (r.issues && r.issues.length ? '<span>' + r.issues.map(esc).join(' · ') + '</span>' : '');
+  }
+  function rvItemClass(r) {
+    return 'rv-item' + (r.status === 'fail' ? ' bad' : r.status === 'warn' ? ' warn' : '');
+  }
+  function reviewRow(g) {
+    return S.review.rows[g.key] || { text: '', status: 'fail', issues: [] };
+  }
+  /** Pill đếm: "N đạt" (xanh), "N lưu ý" (vàng), "N chưa đạt" (đỏ) – ẩn vàng/đỏ khi bằng 0. */
+  function renderReviewCounts() {
+    const c = { ok: 0, warn: 0, fail: 0 };
+    S.review.groups.forEach(function (g) { const st = reviewRow(g).status; c[st in c ? st : 'fail']++; });
+    $('#cpReviewCount').innerHTML = '<span class="pill ok">' + c.ok + ' đạt</span>' +
+      (c.warn ? '<span class="pill warn">' + c.warn + ' lưu ý</span>' : '') +
+      (c.fail ? '<span class="pill bad">' + c.fail + ' chưa đạt</span>' : '');
+    return c;
+  }
+  /** Cập nhật trạng thái mọi thẻ mà không dựng lại ô nhập (giữ con trỏ). */
+  function refreshReviewChecks() {
+    $$('#cpReview .rv-item').forEach(function (el) {
+      const r = S.review.rows[el.dataset.key];
+      if (!r) return;
+      el.className = rvItemClass(r);
+      $('.chk', el).innerHTML = checkStatusHtml(r);
+    });
+    renderReviewCounts();
+  }
+  function updateReviewOpenBtn(c) {
+    const openBtn = $('#cpReviewOpen');
+    openBtn.classList.remove('hidden');
+    openBtn.innerHTML = ico('eye') + 'Xem &amp; duyệt ' + S.review.groups.length + ' bài' + (c.fail ? ' (' + c.fail + ' chưa đạt)' : '');
+  }
+  /** Gọi từ renderAiCampaign: hộp đang mở + review hợp lệ thì chỉ cập nhật trạng thái, không dựng lại thẻ. */
+  function syncReview(tpl, queue) {
+    if (S.starting) return; // đang bắt đầu đăng: đừng báo "danh sách đã thay đổi"
+    if (reviewDlg().open && S.review) {
+      if (reviewValid(tpl, queue)) { refreshReviewChecks(); updateReviewOpenBtn(renderReviewCounts()); return; }
+      closeReviewDlg();
+      toast('Danh sách nhóm hoặc bài mẫu đã thay đổi – hãy tạo lại bài', true);
+    }
+    renderReview(tpl, queue);
+  }
+  function reviewDlg() { return $('#cpReviewDlg'); }
+  function openReviewDlg() {
+    const d = reviewDlg();
+    if (d.open) return;
+    d.showModal();
+    // toast đang hiện thì đưa vào hộp (giữ nội dung + thời gian còn lại của bộ hẹn giờ)
+    const t = $('#toast');
+    if (!t.classList.contains('hidden')) d.appendChild(t);
+  }
+  function closeReviewDlg() {
+    const d = reviewDlg();
+    if (d && d.open) d.close();
   }
 
   /** Kiểm tra lại toàn bộ bài trong bảng duyệt (cục bộ, không tốn API). */
@@ -1488,22 +1609,24 @@
   }
 
   function renderReview(tpl, queue) {
-    const box = $('#cpReviewBox');
-    if (!S.review || !reviewValid(tpl, queue)) { box.classList.add('hidden'); return; }
-    box.classList.remove('hidden');
-    const rows = S.review.groups.map(function (g) { return S.review.rows[g.key]; });
-    const ok = rows.filter(function (r) { return r && r.status !== 'fail'; }).length;
-    $('#cpReviewCount').textContent = ok + '/' + rows.length + ' đạt';
+    const openBtn = $('#cpReviewOpen');
+    if (!S.review || !reviewValid(tpl, queue)) { openBtn.classList.add('hidden'); closeReviewDlg(); return; }
+    updateReviewOpenBtn(renderReviewCounts());
     const u = S.review.usage;
-    $('#cpReviewUsage').textContent = u && u.calls ? 'Đã dùng ' + u.calls + ' lần gọi Gemini · ' + (u.totalTokens || 0).toLocaleString('vi-VN') + ' token' : 'Không gọi Gemini';
-    $('#cpReview').innerHTML = S.review.groups.map(function (g) {
-      const r = S.review.rows[g.key] || { text: '', status: 'fail', issues: [] };
-      return '<tr class="' + (r.status === 'fail' ? 'bad' : r.status === 'warn' ? 'warn' : '') + '" data-key="' + esc(g.key) + '">' +
-        '<td><b>' + esc(g.name) + '</b><div class="g-note">' + esc(g.id) + '</div>' +
-        '<button type="button" class="btn small" data-rv="regen"' + (r.busy || S.aiBusy ? ' disabled' : '') + '>' + (r.busy ? '⏳ Đang tạo…' : '🔄 Tạo lại') + '</button></td>' +
-        '<td><textarea rows="6" data-rv="text">' + esc(r.text) + '</textarea></td>' +
-        '<td class="chk">' + checkStatusHtml(r) + '</td></tr>';
+    $('#cpReviewUsage').textContent = u && u.calls ? 'Đã dùng ' + u.calls + ' lần gọi AI · ' + (u.totalTokens || 0).toLocaleString('vi-VN') + ' token' : 'Không gọi AI';
+    const body = $('#cpReview');
+    const scroll = body.scrollTop;
+    body.innerHTML = S.review.groups.map(function (g, i) {
+      const r = reviewRow(g);
+      return '<div class="' + rvItemClass(r) + '" data-key="' + esc(g.key) + '">' +
+        '<div class="rv-top"><div class="rv-name" title="' + esc(g.name) + '"><b>' + (i + 1) + '. ' + esc(g.name) + '</b>' +
+        (g.id !== g.name ? '<span class="g-id">' + esc(g.id) + '</span>' : '') + '</div>' +
+        '<button type="button" class="btn small" data-rv="regen"' + (r.busy || S.aiBusy ? ' disabled' : '') + '>' +
+        (r.busy ? '<span class="spin" aria-hidden="true"></span>Đang tạo…' : ico('refresh') + 'Tạo lại') + '</button></div>' +
+        '<div class="chk">' + checkStatusHtml(r) + '</div>' +
+        '<textarea rows="7" data-rv="text"' + (r.busy ? ' readonly' : '') + ' aria-label="' + esc('Bài cho nhóm ' + g.name) + '">' + esc(r.text) + '</textarea></div>';
     }).join('');
+    body.scrollTop = scroll;
   }
 
   async function generateForQueue() {
@@ -1523,20 +1646,28 @@
       let usage = { calls: 0, promptTokens: 0, outputTokens: 0, totalTokens: 0 };
       let error = null;
       if (fp.missing.length) {
-        if (!S.aiKey) {
-          error = new AI.AIError('no_key');
+        if (!aiOk()) {
+          error = new AI.AIError('no_config');
           fp.missing.forEach(function (g) { rows[g.key] = { text: '', status: 'fail', issues: ['AI lỗi: ' + error.message], source: 'ai' }; });
         } else {
           status.textContent = '⏳ Đang tạo ' + fp.missing.length + ' bài…';
+          dockTask('ai-queue', { label: 'Đang tạo 0/' + fp.missing.length + ' bài', detail: 'AI qua OmniRoute', done: 0, total: fp.missing.length });
           renderAiCampaign();
-          const r = await AI.generateForGroups({
-            apiKey: S.aiKey, model: S.aiSettings.model || AI.DEFAULT_MODEL, text: tpl.content,
+          const r = await AI.generateForGroups(aiCfg({
+            text: tpl.content,
             groups: fp.missing.map(function (g) { return { key: g.key, name: g.name }; }),
             chunkSize: S.settings.aiChunk, tone: S.settings.aiTone, extra: S.settings.aiExtra,
             postLog: S.postLog, pretaken: Object.keys(fp.rows).map(function (k) { return AI.spintaxBase(fp.rows[k].text); }),
-            onProgress: function (msg, u) { status.textContent = '⏳ ' + msg + (u.calls ? ' (đã gọi ' + u.calls + ' lần)' : ''); },
-            onRetry: function (ms) { status.textContent = '⏳ Gemini báo vượt hạn mức, chờ ' + Math.ceil(ms / 1000) + ' giây rồi thử lại…'; }
-          });
+            onProgress: function (msg, u, pr) {
+              status.textContent = '⏳ ' + msg + (u.calls ? ' (đã gọi ' + u.calls + ' lần)' : '');
+              const t = (pr && pr.total) || fp.missing.length;
+              dockTask('ai-queue', { label: 'Đang tạo ' + Math.min(t, (pr && pr.done) || 0) + '/' + t + ' bài', detail: msg.replace(/…$/, ''), done: (pr && pr.done) || 0, total: t });
+            },
+            onRetry: function (ms) {
+              status.textContent = '⏳ OmniRoute báo vượt hạn mức, chờ ' + Math.ceil(ms / 1000) + ' giây rồi thử lại…';
+              dockTask('ai-queue', { label: 'OmniRoute báo vượt hạn mức', detail: 'chờ ' + Math.ceil(ms / 1000) + ' giây rồi thử lại' });
+            }
+          }));
           usage = r.usage; error = r.error;
           Object.keys(r.rows).forEach(function (k) { rows[k] = r.rows[k]; });
         }
@@ -1547,52 +1678,64 @@
       status.className = 'hint ai-status ' + (error || fails ? 'bad' : 'ok');
       status.textContent = (error ? '❌ ' + error.message + '\n' : '') +
         'Xong: ' + (queue.length - fails) + '/' + queue.length + ' bài đạt' +
-        (usage.calls ? ' · đã gọi Gemini ' + usage.calls + ' lần, ' + usage.totalTokens.toLocaleString('vi-VN') + ' token' : '') +
+        (usage.calls ? ' · đã gọi AI ' + usage.calls + ' lần, ' + usage.totalTokens.toLocaleString('vi-VN') + ' token' : '') +
         (fails ? ' · ' + fails + ' nhóm sẽ dùng bài gốc nếu không sửa' : '');
+      dockEnd('ai-queue', 'Đã tạo xong: ' + (queue.length - fails) + '/' + queue.length + ' bài đạt', !!error);
     } catch (err) {
       status.className = 'hint ai-status bad';
       status.textContent = '❌ ' + err.message;
+      dockEnd('ai-queue', 'Lỗi tạo bài: ' + err.message, true);
     } finally {
       S.aiBusy = false;
       renderAiCampaign();
     }
+    // tạo xong: tự mở hộp duyệt nếu có bài dùng được và người dùng vẫn ở tab Chiến dịch
+    const hasUsable = S.review && S.review.groups.some(function (g) { return reviewRow(g).status !== 'fail'; });
+    if (hasUsable && $('#tab-campaign').classList.contains('active') && reviewValid(currentTpl(), aiQueue())) openReviewDlg();
   }
-  $('#cpAiGen').addEventListener('click', generateForQueue);
+  $('#cpAiGen').addEventListener('click', function () { busy(this, generateForQueue, { label: 'Đang tạo bài…', dock: false }); });
+  $('#cpReviewOpen').addEventListener('click', function () {
+    renderAiCampaign();
+    if (S.review && reviewValid(currentTpl(), aiQueue())) openReviewDlg();
+  });
+  $$('#cpReviewDlg [data-rv-close]').forEach(function (b) { b.addEventListener('click', closeReviewDlg); });
+  // khi đóng hộp (Đóng / X / Esc), cập nhật lại nhãn nút xem (số chưa đạt có thể đã đổi)
+  reviewDlg().addEventListener('close', function () {
+    document.body.appendChild($('#toast'));
+    renderAiCampaign();
+  });
 
   $('#cpReview').addEventListener('input', function (e) {
     if (e.target.dataset.rv !== 'text' || !S.review) return;
-    const tr = e.target.closest('tr');
-    const r = S.review.rows[tr.dataset.key];
+    const item = e.target.closest('.rv-item');
+    const r = S.review.rows[item.dataset.key];
     if (!r) return;
     r.text = e.target.value;
     r.edited = true;
     recheckReview(currentTpl());
-    tr.className = r.status === 'fail' ? 'bad' : r.status === 'warn' ? 'warn' : '';
-    $('.chk', tr).innerHTML = checkStatusHtml(r);
-    const ok = S.review.groups.filter(function (g) { return S.review.rows[g.key] && S.review.rows[g.key].status !== 'fail'; }).length;
-    $('#cpReviewCount').textContent = ok + '/' + S.review.groups.length + ' đạt';
+    refreshReviewChecks();
   });
   $('#cpReview').addEventListener('click', async function (e) {
     const b = e.target.closest('button[data-rv=regen]');
     if (!b || !S.review || S.aiBusy) return;
-    const key = b.closest('tr').dataset.key;
+    const key = b.closest('.rv-item').dataset.key;
     const g = S.review.groups.find(function (x) { return x.key === key; });
     const tpl = currentTpl();
     if (!g || !tpl) return;
-    if (!S.aiKey) { toast(AI.MESSAGES.no_key, true); return; }
+    if (!aiOk()) { toast(AI.MESSAGES.no_config, true); return; }
     const review = S.review;
     review.rows[key] = Object.assign(review.rows[key] || {}, { busy: true });
     renderReview(tpl, aiQueue());
     try {
       const others = review.groups.filter(function (x) { return x.key !== key; })
         .map(function (x) { return (review.rows[x.key] || {}).text; }).filter(Boolean);
-      const res = await AI.generateForGroups({
-        apiKey: S.aiKey, model: S.aiSettings.model || AI.DEFAULT_MODEL, text: tpl.content,
+      const res = await AI.generateForGroups(aiCfg({
+        text: tpl.content,
         groups: [{ key: key, name: g.name }], chunkSize: 5, tone: S.settings.aiTone, extra: S.settings.aiExtra,
         postLog: S.postLog, pretaken: others
-      });
+      }));
       ['calls', 'promptTokens', 'outputTokens', 'totalTokens'].forEach(function (k) { review.usage[k] = (review.usage[k] || 0) + (res.usage[k] || 0); });
-      if (res.error && !res.rows[key].text) throw res.error;
+      if (res.error && !(res.rows[key] || {}).text) throw res.error;
       review.rows[key] = Object.assign(res.rows[key], { edited: false });
       recheckReview(tpl);
     } catch (err) {
@@ -1602,7 +1745,14 @@
       renderReview(tpl, aiQueue());
     }
   });
-  $('#cpApproveStart').addEventListener('click', function () { $('#cpStart').click(); });
+  $('#cpApproveStart').addEventListener('click', function () {
+    if (S.review && S.review.groups.some(function (g) { return reviewRow(g).busy; })) {
+      toast('Đang tạo lại bài – chờ xong rồi duyệt', true);
+      return;
+    }
+    S.reviewApproved = true;
+    try { $('#cpStart').click(); } finally { S.reviewApproved = false; }
+  });
   ['#cpAiChunk', '#cpAiPool', '#cpAiExtra'].forEach(function (sel) {
     $(sel).addEventListener('change', function () { updateCampaignSummary(); save({ settings: S.settings }); });
   });
@@ -1635,7 +1785,12 @@
     r.addEventListener('change', function () { updateCampaignSummary(); save({ settings: S.settings }); });
   });
 
-  $('#cpStart').addEventListener('click', async function () {
+  $('#cpStart').addEventListener('click', function () {
+    const __b = this;
+    busy(__b, async function () {
+    // đọc cờ đồng bộ trước mọi await: chỉ đúng khi bấm từ nút "Duyệt tất cả & Bắt đầu đăng" / "Đăng tiếp"
+    const approved = !!(S.reviewApproved || S.skipStartConfirm);
+    if (S.starting) return;
     readCampaignForm();
     const daily = S.settings.postKind === 'daily';
     if (!daily && !S.settings.lastTemplateId) { toast('Chưa chọn bài viết mẫu', true); return; }
@@ -1652,15 +1807,17 @@
     let extraCfg = {};
     let sendGroups = groups;
     if (S.settings.contentSource === 'variants' && !(tplSel && (tplSel.variants || []).length)) {
-      toast('Bài mẫu chưa có biến thể đã lưu – hãy tạo bằng “✨ AI tạo biến thể” hoặc chọn nguồn khác', true);
+      toast('Bài mẫu chưa có biến thể đã lưu – hãy tạo bằng “AI tạo biến thể” hoặc chọn nguồn khác', true);
       return;
     }
     if (S.settings.contentSource === 'ai') {
       const queue = aiQueue();
       if (!reviewValid(tplSel, queue)) {
-        toast('Hãy bấm “✨ Tạo ' + queue.length + ' bài cho ' + queue.length + ' nhóm” và duyệt trước khi bắt đầu (danh sách nhóm/bài mẫu đã thay đổi?)', true);
+        toast('Hãy bấm “Tạo ' + queue.length + ' bài cho ' + queue.length + ' nhóm” và duyệt trước khi bắt đầu (danh sách nhóm/bài mẫu đã thay đổi?)', true);
         return;
       }
+      // chưa duyệt trong hộp duyệt -> mở hộp, chỉ đăng khi bấm "Duyệt tất cả & Bắt đầu đăng"
+      if (!approved) { renderAiCampaign(); openReviewDlg(); return; }
       const assigned = {};
       let fails = 0;
       const fresh = [];
@@ -1684,8 +1841,8 @@
       extraCfg = { assigned: assigned, newPool: newPool, aiStats: { calls: u.calls || 0, tokens: u.totalTokens || 0, fallback: fails } };
     }
     const modeTxt = S.settings.mode === 'auto' ? 'TỰ ĐỘNG bấm Đăng' : 'BÁN TỰ ĐỘNG (bạn tự bấm Đăng)';
-    if (!S.skipStartConfirm && !confirm('Bắt đầu đăng vào ' + n + ' nhóm, chế độ ' + modeTxt + ', chờ ' + S.settings.delayMin + '–' + S.settings.delayMax +
-      ' giây giữa các nhóm?\n\nExtension sẽ mở 1 CỬA SỔ Facebook riêng (không chiếm màn hình) – bạn vẫn dùng Chrome bình thường. ' +
+    if (!S.skipStartConfirm && !confirm('Bắt đầu đăng vào ' + n + ' nhóm, chế độ ' + modeTxt + ', ' + (PUI() ? PUI().postWaitText() : 'chờ ' + S.settings.delayMin + '–' + S.settings.delayMax + ' giây giữa các nhóm') +
+      '?\n\nExtension sẽ mở 1 CỬA SỔ Facebook riêng (không chiếm màn hình) – bạn vẫn dùng Chrome bình thường. ' +
       'Đừng đóng hoặc thu nhỏ cửa sổ đó, đừng đăng xuất Facebook và đừng để máy ngủ trong lúc chạy.')) return;
     const toSave = { settings: S.settings };
     if (extraCfg.newPool && tplSel) {
@@ -1694,9 +1851,12 @@
         if (d) { d.variants = extraCfg.newPool; toSave.dailyPosts = S.dailyPosts; }
       } else { tplSel.variants = extraCfg.newPool; renderTemplateList(); toSave.templates = S.templates; }
     }
-    await save(toSave);
+    // chặn bấm lần hai: đặt cờ đồng bộ trước mọi await
+    S.starting = true;
+    $('#cpStart').disabled = true;
+    $('#cpApproveStart').disabled = true;
     try {
-      $('#cpStart').disabled = true;
+      await save(toSave);
       await send('START', {
         config: {
           templateId: S.settings.lastTemplateId,
@@ -1714,19 +1874,25 @@
           aiStats: extraCfg.aiStats
         }
       });
-      if (S.settings.contentSource === 'ai') S.review = null;
+      if (S.settings.contentSource === 'ai') { S.review = null; closeReviewDlg(); }
       toast('Đã bắt đầu chiến dịch');
     } catch (err) {
       toast(err.message, true);
     } finally {
-      $('#cpStart').disabled = false;
+      S.starting = false;
+      $('#cpStart').disabled = isRunActive();
+      $('#cpApproveStart').disabled = false;
+      renderAiCampaign();
     }
+    }, 'Đang bắt đầu…');
   });
 
+  const RUN_BTN_LABEL = { PAUSE: 'Đang tạm dừng…', RESUME: 'Đang tiếp tục…', SKIP: 'Đang bỏ qua…', STOP: 'Đang dừng…', OPEN_POST_TAB: 'Đang mở tab…', CLEAR_RUN: 'Đang xoá bảng…' };
   function bindRunBtn(sel, type, confirmMsg) {
-    $(sel).addEventListener('click', async function () {
+    $(sel).addEventListener('click', function () {
       if (confirmMsg && !confirm(confirmMsg)) return;
-      try { await send(type); } catch (err) { toast(err.message, true); }
+      const b = this;
+      busy(b, function () { return send(type); }, { label: RUN_BTN_LABEL[type] || 'Đang xử lý…' });
     });
   }
   bindRunBtn('#runPause', 'PAUSE');
@@ -1735,10 +1901,11 @@
   bindRunBtn('#runStop', 'STOP', 'Dừng hẳn chiến dịch? Các nhóm chưa đăng sẽ bị huỷ.');
   bindRunBtn('#runTab', 'OPEN_POST_TAB');
   bindRunBtn('#runClear', 'CLEAR_RUN');
+  $('#runGoto').addEventListener('click', function () { showTab('campaign'); });
   /** Văn bản nhật ký chẩn đoán (diagLog trong chrome.storage.local) để người dùng gửi khi báo lỗi. */
   function diagText(log, run) {
     const v = chrome.runtime.getManifest ? chrome.runtime.getManifest().version : '';
-    const head = ['FB Group Poster v' + v + ' · ' + new Date().toISOString() + ' · ' + navigator.userAgent];
+    const head = ['Tiện ích FB v' + v + ' · ' + new Date().toISOString() + ' · ' + navigator.userAgent];
     if (run) {
       head.push('runState: ' + JSON.stringify({ status: run.status, phase: run.phase, tabId: run.tabId, windowId: run.windowId,
         groupId: run.groupId, ownedTabs: run.ownedTabs, current: run.current, note: run.note, notes: run.notes,
@@ -1750,11 +1917,14 @@
       return new Date(e.t).toISOString() + ' ' + e.type + ' ' + JSON.stringify(d);
     })).join('\n');
   }
-  $('#runDiag').addEventListener('click', async function () {
+  $('#runDiag').addEventListener('click', function () {
+    const __b = this;
+    busy(__b, async function () {
     try {
       const r = await chrome.storage.local.get(['diagLog', 'runState']);
       copyText(diagText(Array.isArray(r.diagLog) ? r.diagLog : [], r.runState || null));
     } catch (err) { toast('Không đọc được nhật ký: ' + err.message, true); }
+    }, 'Đang đọc nhật ký…');
   });
 
   const RUN_STATUS = { running: 'Đang chạy', paused: 'Tạm dừng', stopped: 'Đã dừng', done: 'Hoàn tất' };
@@ -1770,6 +1940,7 @@
     $('#runClear').disabled = !s || active;
     $('#cpStart').disabled = active;
     const pill = $('#runStatus');
+    $('#campRun').classList.toggle('hidden', !s);
     if (!s) {
       pill.textContent = 'Chưa chạy';
       pill.className = 'status-pill';
@@ -1787,6 +1958,8 @@
     s.items.forEach(function (i) { counts[i.status] = (counts[i.status] || 0) + 1; });
     const done = s.items.filter(function (i) { return i.status !== 'pending' && i.status !== 'posting'; }).length;
     $('#runBar').style.width = (s.items.length ? Math.round(done * 100 / s.items.length) : 0) + '%';
+    $('#campRun').dataset.status = s.status;
+    $('#runStep').innerHTML = runStepHtml(s, done);
     $('#runCounters').innerHTML = Object.keys(C.STATUS_LABELS).filter(function (k) { return counts[k]; }).map(function (k) {
       return '<span class="count-badge">' + badge(k) + '<b>' + counts[k] + '</b></span>';
     }).join('');
@@ -1804,6 +1977,20 @@
     if (S.ready) renderCycleInfo();
   }
 
+  /** Dòng tóm tắt ở thanh đáy: "Đang đăng “Nhóm A” 3/10", "Nghỉ trước “Nhóm B” 3/10", "Xong 10/10". */
+  function runStepHtml(s, done) {
+    const n = '<span class="runbar-n">' + done + '/' + s.items.length + '</span>';
+    const names = groupNames();
+    const nm = function (it) { return it ? (it.note || names[String(it.id || '').toLowerCase()] || it.id) : ''; };
+    const kind = 'Đăng bài';
+    if (s.status === 'done') return '<b>' + kind + '</b> xong ' + n;
+    if (s.status === 'stopped') return '<b>' + kind + '</b> đã dừng ' + n;
+    if (s.status === 'paused') return '<b>Tạm dừng</b> đăng bài ' + n;
+    const cur = s.items[s.current];
+    if (s.phase !== 'waiting' && cur && cur.status === 'posting') return '<b>Đang đăng</b> “' + esc(nm(cur)) + '” ' + n;
+    const next = s.items.find(function (i) { return i.status === 'pending'; });
+    return '<b>Nghỉ</b> trước ' + (next ? '“' + esc(nm(next)) + '”' : 'nhóm tiếp theo') + ' ' + n;
+  }
   /** Tên nhóm theo ghi chú trong các danh sách (cho lượt chạy cũ không lưu ghi chú). */
   function groupNames() {
     const m = Object.create(null);
@@ -1965,14 +2152,15 @@
     if (!s) return;
     const parts = [];
     parts.push('Bài mẫu: <b>' + esc(s.config.templateName) + '</b> · ' + (s.config.mode === 'auto' ? 'Tự động' : 'Bán tự động') +
-      ' · chờ ' + s.config.delayMin + '–' + s.config.delayMax + 's' +
+      (s.pacing ? ' · nhịp: <b>' + esc(s.pacing.label) + '</b>' : ' · chờ ' + s.config.delayMin + '–' + s.config.delayMax + 's') +
       ' · Nội dung: ' + esc(SOURCE_LABELS[s.config.contentSource || 'spintax']) +
-      (s.config.aiStats ? ' (Gemini: ' + s.config.aiStats.calls + ' lần gọi, ~' + (s.config.aiStats.tokens || 0).toLocaleString('vi-VN') + ' token)' : ''));
+      '');
     parts.push('Bắt đầu: ' + esc(C.formatTime(s.startedAt)) + (s.endedAt ? ' · Kết thúc: ' + esc(C.formatTime(s.endedAt)) : ''));
     if (s.status === 'running' || s.status === 'paused') {
       if (s.phase === 'waiting' && s.nextAt) {
         const sec = Math.max(0, Math.round((s.nextAt - Date.now()) / 1000));
-        parts.push(s.status === 'paused' ? '⏸ Đang tạm dừng' : '⏳ Nhóm tiếp theo sau <b>' + sec + ' giây</b>');
+        const wk = s.waitKind && s.waitKind !== 'gap' ? C.waitLabel(C.waitProgress(s, Date.now())) : '';
+        parts.push(s.status === 'paused' ? '⏸ Đang tạm dừng' : (wk ? '⏳ ' + esc(wk) : '⏳ Nhóm tiếp theo sau <b>' + sec + ' giây</b>'));
         void sec;
       } else if (s.phase === 'navigating') parts.push('🌐 Đang mở trang nhóm…');
       else if (s.phase === 'posting') parts.push(s.config.mode === 'semi' ? '✋ Chờ bạn kiểm tra & bấm Đăng trên tab Facebook' : '✍️ Đang điền & đăng bài…');
@@ -1991,10 +2179,10 @@
     }
     $('#runInfo').innerHTML = parts.join('<br>');
   }
-  setInterval(function () { if (S.runState && S.runState.phase === 'waiting') { renderRunInfo(); renderWait(); } }, 1000);
+  every(function () { if (S.runState && S.runState.phase === 'waiting') { renderRunInfo(); renderWait(); } }, 1000);
   // hỏi background kiểm tra cửa sổ đăng bài có bị thu nhỏ không
   function checkPostWindow() { if (isRunActive()) send('CHECK_WINDOW').catch(function () {}); }
-  setInterval(checkPostWindow, 5000);
+  every(checkPostWindow, 5000);   // chỉ khi trang đang hiện (background tự theo dõi cửa sổ qua sự kiện)
   window.addEventListener('focus', checkPostWindow);
 
 
@@ -2033,7 +2221,7 @@
         '<span class="hist-when">' + esc(C.formatTime(h.startedAt).slice(0, 5)) + ' <span class="muted">' + esc(C.formatTime(h.startedAt).slice(9)) + '</span></span>' +
         '<span class="hist-name">' + esc(h.templateName) + '</span>' +
         '<span class="muted small">' + (h.mode === 'auto' ? 'Tự động' : 'Bán tự động') + ' · ' + h.items.length + ' nhóm · ' +
-        esc(SOURCE_LABELS[h.contentSource || 'spintax']) + (h.aiStats ? ' (Gemini ' + h.aiStats.calls + ' lần, ~' + (h.aiStats.tokens || 0).toLocaleString('vi-VN') + ' token)' : '') + '</span>' +
+        esc(SOURCE_LABELS[h.contentSource || 'spintax']) + '</span>' +
         '<span class="hist-counts">' + Object.keys(c).map(function (k) { return '<span class="count-badge">' + badge(k) + '<b>' + c[k] + '</b></span>'; }).join('') + '</span>' +
         (h.note ? '<span class="err small">' + esc(h.note) + '</span>' : '') +
         '<button class="btn small ghost" data-csv="' + idx + '"><svg class="i" aria-hidden="true"><use href="#i-down"/></svg>CSV</button>' +
@@ -2068,16 +2256,23 @@
     if (!S.history.length) { toast('Chưa có lịch sử', true); return; }
     download('lich-su-dang-bai-' + stamp() + '.csv', historyCsv(S.history), 'text/csv;charset=utf-8');
   });
-  $('#histClear').addEventListener('click', async function () {
+  $('#histClear').addEventListener('click', function () {
+    const __b = this;
+    busy(__b, async function () {
     if (!confirm('Xoá toàn bộ lịch sử?')) return;
     S.history = [];
     await save({ history: [] });
     renderHistory();
     renderToday();
+    }, 'Đang xoá…');
   });
 
   // ============================================================ SAO LƯU
-  $('#bkExport').addEventListener('click', async function () {
+  // Dấu định dạng file sao lưu: giữ 'fb-group-poster' khi xuất (bản cũ vẫn nhập được), nhận cả 'tien-ich-fb' khi nhập.
+  const BACKUP_APPS = ['fb-group-poster', 'tien-ich-fb'];
+  $('#bkExport').addEventListener('click', function () {
+    const __b = this;
+    busy(__b, async function () {
     try {
       const images = await DB.getAllImages();
       const data = {
@@ -2087,24 +2282,60 @@
         templates: S.templates,
         groupLists: S.groupLists,
         settings: S.settings,
-        aiSettings: { model: S.aiSettings.model || '' }, // KHÔNG bao giờ chứa API key
+        aiSettings: { baseUrl: S.aiSettings.baseUrl || '', model: S.aiSettings.model || '', timeoutSec: S.aiSettings.timeoutSec || AI.DEFAULT_TIMEOUT_SEC }, // KHÔNG bao giờ chứa API key
         history: S.history,
         dailyPosts: S.dailyPosts,
+        pacing: (await chrome.storage.local.get('pacing')).pacing || null,
         images: images
       };
-      download('fb-group-poster-backup-' + stamp() + '.json', JSON.stringify(data), 'application/json');
+      download('tien-ich-fb-backup-' + stamp() + '.json', JSON.stringify(data), 'application/json');
       $('#bkInfo').textContent = 'Đã xuất ' + S.templates.length + ' bài mẫu, ' + images.length + ' ảnh, ' + S.groupLists.length + ' danh sách nhóm, ' + S.history.length + ' lượt lịch sử.';
     } catch (err) { toast('Lỗi xuất: ' + err.message, true); }
+    }, 'Đang xuất dữ liệu…');
   });
 
-  $('#bkImport').addEventListener('change', async function (e) {
+  // dung lượng: chrome.storage.local + IndexedDB (ảnh) – chỉ tính khi mở mục Sao lưu
+  function fmtBytes(n) {
+    if (n == null || !isFinite(n)) return '?';
+    if (n < 1024) return n + ' B';
+    if (n < 1024 * 1024) return Math.round(n / 1024) + ' KB';
+    return (n / 1024 / 1024).toFixed(1).replace('.', ',') + ' MB';
+  }
+  async function storageUsage() {
+    let local = null; let idb = null;
+    try { if (chrome.storage.local.getBytesInUse) local = await chrome.storage.local.getBytesInUse(null); } catch (e) { /* */ }
+    try { if (navigator.storage && navigator.storage.estimate) idb = (await navigator.storage.estimate()).usage; } catch (e) { /* */ }
+    return { local: local, idb: idb };
+  }
+  async function renderUsage(u) {
+    const el = $('#bkUsage'); if (!el) return;
+    u = u || await storageUsage();
+    el.textContent = 'Dữ liệu ' + fmtBytes(u.local) + (u.idb != null ? ' · ảnh ' + fmtBytes(u.idb) : '');
+  }
+  document.addEventListener('fbgp:tab', function (e) { if (e.detail === 'backup') renderUsage().catch(function () {}); });
+  $('#bkClean').addEventListener('click', function () {
+    const __b = this;
+    busy(__b, async function () {
+      const before = await storageUsage();
+      const r = await send('FBGP_CLEANUP');
+      if (r && r.skipped === 'running') { toast('Đang có lượt chạy – hãy đợi lượt chạy xong rồi dọn dẹp', true); return; }
+      const after = await storageUsage();
+      await renderUsage(after);
+      const freed = Math.max(0, (before.local || 0) - (after.local || 0)) + Math.max(0, (before.idb || 0) - (after.idb || 0));
+      toast(freed > 1024 || (r && r.images) ? 'Đã dọn ' + fmtBytes(freed) + (r && r.images ? ' (' + r.images + ' ảnh không dùng)' : '') : 'Đã dọn dẹp – không có gì thừa');
+    }, { label: 'Đang dọn dẹp…', short: 'Đang dọn…' });
+  });
+
+  $('#bkImport').addEventListener('change', function (e) {
+    const __b = null;
+    busy(__b, async function () {
     const f = e.target.files && e.target.files[0];
     e.target.value = '';
     if (!f) return;
     try {
       const data = JSON.parse(await f.text());
-      if (!data || data.app !== 'fb-group-poster' || !Array.isArray(data.templates) || !Array.isArray(data.groupLists)) {
-        throw new Error('File không đúng định dạng sao lưu của FB Group Poster');
+      if (!data || BACKUP_APPS.indexOf(data.app) < 0 || !Array.isArray(data.templates) || !Array.isArray(data.groupLists)) {
+        throw new Error('File không đúng định dạng sao lưu của Tiện ích FB');
       }
       if (isRunActive()) throw new Error('Hãy dừng chiến dịch đang chạy trước khi nhập');
       if (!confirm('Nhập sẽ THAY THẾ toàn bộ dữ liệu hiện có bằng: ' + data.templates.length + ' bài mẫu, ' +
@@ -2118,8 +2349,12 @@
       S.history = Array.isArray(data.history) ? data.history : [];
       S.dailyPosts = (data.dailyPosts && typeof data.dailyPosts === 'object') ? data.dailyPosts : {};
       const upd = { templates: S.templates, groupLists: S.groupLists, settings: S.settings, history: S.history, dailyPosts: S.dailyPosts };
+      if (data.pacing && typeof data.pacing === 'object' && data.pacing.v) upd.pacing = data.pacing;
       if (data.aiSettings && typeof data.aiSettings.model === 'string') {
-        S.aiSettings = { model: data.aiSettings.model }; // bỏ qua mọi trường khác (vd key) nếu có
+        // chỉ lấy địa chỉ, model, thời gian chờ – bỏ qua mọi trường khác (vd key) nếu có
+        const mi = AI.migrateSettings({ baseUrl: typeof data.aiSettings.baseUrl === 'string' ? data.aiSettings.baseUrl : '', model: data.aiSettings.model,
+          timeoutSec: Number(data.aiSettings.timeoutSec) || AI.DEFAULT_TIMEOUT_SEC, provider: data.aiSettings.baseUrl ? 'omniroute' : '' });
+        S.aiSettings = mi.settings;
         upd.aiSettings = S.aiSettings;
       }
       await save(upd);
@@ -2130,6 +2365,7 @@
       $('#bkInfo').textContent = 'Đã nhập thành công.';
       toast('Đã nhập dữ liệu');
     } catch (err) { toast('Lỗi nhập: ' + err.message, true); }
+    }, 'Đang nhập dữ liệu…');
   });
 
   // ============================================================ CÀI ĐẶT AI
@@ -2139,73 +2375,111 @@
     el.className = 'hint ai-status' + (kind ? ' ' + kind : '');
   }
   function renderAiSettings() {
+    $('#aiBase').value = S.aiSettings.baseUrl || AI.DEFAULT_BASE;
     $('#aiKey').value = S.aiKey;
-    $('#aiModel').value = S.aiSettings.model || AI.DEFAULT_MODEL;
+    $('#aiModel').value = S.aiSettings.model || '';
+    $('#aiTimeout').value = String(S.aiSettings.timeoutSec || AI.DEFAULT_TIMEOUT_SEC);
+    const ms = S.aiSettings.models || [];
+    $('#aiModelList').innerHTML = ['auto'].concat(ms.filter(function (m) { return m !== 'auto'; })).map(function (m) { return '<option value="' + esc(m) + '"></option>'; }).join('');
+    if (S.aiSettings.model && S.aiSettings.model !== 'auto') $('details.adv', $('#tab-ai')).open = true;
   }
+  /** Đọc form; địa chỉ được chuẩn hoá (bỏ "/" cuối, thêm /v1). Ném lỗi nếu địa chỉ sai. */
   function readAiForm() {
-    return { key: $('#aiKey').value.trim(), model: $('#aiModel').value.trim().replace(/^models\//, '') || AI.DEFAULT_MODEL };
+    const base = AI.normalizeBaseUrl($('#aiBase').value);
+    const t = Math.round(Number($('#aiTimeout').value));
+    return { baseUrl: base, key: $('#aiKey').value.trim(), model: $('#aiModel').value.trim(), timeoutSec: t >= 10 && t <= 600 ? t : AI.DEFAULT_TIMEOUT_SEC };
   }
-  async function saveAiSettings() {
+  async function saveAiSettings(models) {
     const f = readAiForm();
+    $('#aiBase').value = f.baseUrl;
     S.aiKey = f.key;
-    S.aiSettings = { model: f.model };
+    S.aiSettings = Object.assign({}, S.aiSettings, { baseUrl: f.baseUrl, model: f.model, timeoutSec: f.timeoutSec, provider: 'omniroute' });
+    if (models) S.aiSettings.models = models.slice(0, 300);
     const o = {};
     o[AI.KEY_STORAGE] = S.aiKey;
     o[AI.SETTINGS_STORAGE] = S.aiSettings;
     await save(o);
+    return f;
+  }
+  /** Xin quyền truy cập địa chỉ OmniRoute (localhost hoặc tên miền riêng). Phải gọi ngay trong lúc bấm nút. */
+  function askOrigin() {
+    let pattern;
+    try { pattern = AI.originPattern($('#aiBase').value); } catch (e) { return Promise.resolve({ ok: false, error: e.message }); }
+    if (!chrome.permissions || !chrome.permissions.request) return Promise.resolve({ ok: true });
+    return new Promise(function (resolve) {
+      try {
+        chrome.permissions.request({ origins: [pattern] }, function (granted) {
+          const le = chrome.runtime.lastError;
+          resolve(granted ? { ok: true } : { ok: false, error: 'Chưa được cấp quyền truy cập ' + pattern.replace('/*', '') + (le ? ' (' + le.message + ')' : '') + '. Tiện ích cần quyền này để gọi OmniRoute – bấm lại và chọn “Cho phép”.' });
+        });
+      } catch (e) { resolve({ ok: true }); }
+    });
   }
   $('#aiKeyToggle').addEventListener('click', function () {
     const k = $('#aiKey');
     const show = k.type === 'password';
     k.type = show ? 'text' : 'password';
-    this.textContent = show ? '🙈 Ẩn' : '👁 Hiện';
+    this.innerHTML = show ? ico('eye-off') + 'Ẩn' : ico('eye') + 'Hiện';
   });
-  $('#aiModelSelect').addEventListener('change', function () { if (this.value) $('#aiModel').value = this.value; });
-  $('#aiLoadModels').addEventListener('click', async function () {
-    const btn = this;
-    const f = readAiForm();
-    if (!f.key) { aiStatus(AI.MESSAGES.no_key, 'bad'); return; }
+  $('#aiLoadModels').addEventListener('click', function () {
+    const __b = this;
+    busy(__b, async function () {
+    const btn = __b;
+    const perm = askOrigin();
     btn.disabled = true;
-    aiStatus('⏳ Đang tải danh sách model…');
     try {
-      const models = await AI.listModels(f.key);
-      if (!models.length) throw new Error('Không có model nào hỗ trợ generateContent cho key này');
-      const best = AI.pickBestModel(models) || models[0].name;
-      $('#aiModelSelect').innerHTML = models.map(function (m) {
-        return '<option value="' + esc(m.name) + '">' + esc(m.displayName) + ' (' + esc(m.name) + ')' + (m.name === best ? ' ★ đề xuất' : '') + '</option>';
-      }).join('');
-      $('#aiModelSelect').value = best;
-      $('#aiModel').value = best;
-      await saveAiSettings();
-      aiStatus('✅ Tìm thấy ' + models.length + ' model. Đã chọn: ' + best + ' (đã lưu)', 'ok');
+      const pr = await perm; if (!pr.ok) throw new Error(pr.error);
+      const f = readAiForm();
+      aiStatus('⏳ Đang tải danh sách model từ ' + f.baseUrl + '…');
+      const models = await AI.listModels({ baseUrl: f.baseUrl, apiKey: f.key, timeoutSec: f.timeoutSec });
+      const names = models.map(function (m) { return m.name; });
+      $('#aiModelList').innerHTML = ['auto'].concat(names.filter(function (m) { return m !== 'auto'; })).map(function (m) { return '<option value="' + esc(m) + '"></option>'; }).join('');
+      await saveAiSettings(names);
+      aiStatus('✅ Tìm thấy ' + models.length + ' model/combo – gõ vào ô để chọn. Đang dùng: ' + (f.model || 'auto (OmniRoute tự chọn)') + '.', 'ok');
     } catch (err) {
       aiStatus('❌ ' + err.message, 'bad');
     } finally { btn.disabled = false; }
+    }, 'Đang tải danh sách model…');
   });
-  $('#aiTest').addEventListener('click', async function () {
-    const btn = this;
-    const f = readAiForm();
-    if (!f.key) { aiStatus(AI.MESSAGES.no_key, 'bad'); return; }
+  $('#aiTest').addEventListener('click', function () {
+    const __b = this;
+    busy(__b, async function () {
+    const btn = __b;
+    const perm = askOrigin();
     btn.disabled = true;
-    aiStatus('⏳ Đang kiểm tra…');
     try {
-      const r = await AI.testConnection(f.key, f.model);
+      const pr = await perm; if (!pr.ok) throw new Error(pr.error);
+      const f = readAiForm();
+      aiStatus('⏳ Đang kiểm tra ' + f.baseUrl + '…');
+      const r = await AI.testConnection({ baseUrl: f.baseUrl, apiKey: f.key, model: f.model, timeoutSec: f.timeoutSec });
       await saveAiSettings();
-      aiStatus('✅ Kết nối OK – key hợp lệ, model “' + r.displayName + '” (' + r.name + ') sẵn sàng. Đã lưu cài đặt.', 'ok');
+      aiStatus('✅ Kết nối OK – ' + (f.model ? '“' + r.model + '”' : 'auto (OmniRoute tự chọn model)') + ' trả lời “' + r.reply + '”. Đã lưu cài đặt.', 'ok');
     } catch (err) {
       aiStatus('❌ ' + err.message, 'bad');
     } finally { btn.disabled = false; }
+    }, 'Đang kiểm tra kết nối…');
   });
-  $('#aiSaveSettings').addEventListener('click', async function () {
-    await saveAiSettings();
-    aiStatus('✅ Đã lưu cài đặt AI' + (S.aiKey ? '' : ' (chưa có API key)'), S.aiKey ? 'ok' : '');
+  $('#aiSaveSettings').addEventListener('click', function () {
+    const __b = this;
+    busy(__b, async function () {
+    const perm = askOrigin();
+    try {
+      const pr = await perm;
+      await saveAiSettings();
+      if (!pr.ok) { aiStatus('⚠️ Đã lưu, nhưng ' + pr.error, 'bad'); return; }
+      aiStatus('✅ Đã lưu cài đặt AI · model: ' + (S.aiSettings.model || 'auto (OmniRoute tự chọn)'), 'ok');
+    } catch (err) { aiStatus('❌ ' + err.message, 'bad'); }
     updateCampaignSummary();
+    }, 'Đang lưu…');
   });
-  $('#aiDeleteKey').addEventListener('click', async function () {
-    if (!confirm('Xoá API key Gemini khỏi máy này?')) return;
+  $('#aiDeleteKey').addEventListener('click', function () {
+    const __b = this;
+    busy(__b, async function () {
+    if (!confirm('Xoá API key OmniRoute khỏi máy này?')) return;
     $('#aiKey').value = '';
     await saveAiSettings();
     aiStatus('Đã xoá API key.');
+    }, 'Đang xoá…');
   });
 
   // ============================================================ khởi động
@@ -2231,6 +2505,16 @@
       if (S.glEditId || !$('#glForm').classList.contains('hidden')) renderGlTable();
     }
     if (changes.runState) { S.runState = changes.runState.newValue || null; renderRun(); }
+    // danh sách nhóm do mục "Tìm & tham gia nhóm" thêm vào (tab khác/service worker ghi)
+    if (changes.groupLists && S.ready) {
+      const nv = C.migrateGroupLists(changes.groupLists.newValue || []).lists;
+      if (JSON.stringify(nv) !== JSON.stringify(S.groupLists)) {
+        S.groupLists = nv;
+        renderGroupLists();
+        if (S.glEditId && !S.groupLists.some(function (l) { return l.id === S.glEditId; })) closeGroupList();
+        if ($('#tab-campaign').classList.contains('active')) renderCampaignSetup();
+      }
+    }
     if (changes.history) {
       S.history = changes.history.newValue || [];
       if ($('#tab-history').classList.contains('active')) renderHistory();
@@ -2240,14 +2524,18 @@
 
   async function init() {
     const d = await chrome.storage.local.get(['templates', 'groupLists', 'settings', 'history', 'runState', 'groupPostLog',
-      'postCycles', 'groupLastPost', 'dailyPosts', AI.KEY_STORAGE, AI.SETTINGS_STORAGE]);
+      'postCycles', 'groupLastPost', 'dailyPosts', AI.KEY_STORAGE, AI.LEGACY_KEY_STORAGE, AI.SETTINGS_STORAGE]);
     S.cycles = d.postCycles || {};
     S.lastPost = d.groupLastPost || {};
     S.dailyPosts = d.dailyPosts || {};
     S.dp.date = C.localDate();
     try { await pruneDaily(); } catch (e) { console.warn('[FBGP] pruneDaily', e); }
     S.aiKey = d[AI.KEY_STORAGE] || '';
-    S.aiSettings = Object.assign({ model: '' }, d[AI.SETTINGS_STORAGE] || {});
+    // v1.8.0: Gemini -> OmniRoute (bỏ key Gemini cũ, bỏ model gemini-*, giữ kho biến thể)
+    const aim = AI.migrateSettings(d[AI.SETTINGS_STORAGE], d[AI.LEGACY_KEY_STORAGE] != null);
+    S.aiSettings = aim.settings;
+    if (aim.changed) { save({ [AI.SETTINGS_STORAGE]: S.aiSettings }); }
+    if (d[AI.LEGACY_KEY_STORAGE] != null) { try { await chrome.storage.local.remove(AI.LEGACY_KEY_STORAGE); } catch (e) { /* */ } }
     S.postLog = AI.prunePostLog(d.groupPostLog || {}, Date.now());
     S.templates = d.templates || [];
     const mig = C.migrateGroupLists(d.groupLists || []);
@@ -2271,5 +2559,14 @@
     if (h && $('#tab-' + h)) showTab(h);
     else if (isRunActive()) showTab('campaign');
   }
+  // menu "⋯": đóng khi chọn một mục, bấm ra ngoài hoặc nhấn Esc
+  document.addEventListener('click', function (e) {
+    document.querySelectorAll('details.menu[open]').forEach(function (m) {
+      if (!m.contains(e.target) || e.target.closest('.menu-item')) m.open = false;
+    });
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') document.querySelectorAll('details.menu[open]').forEach(function (m) { m.open = false; m.querySelector('summary').focus(); });
+  });
   init().catch(function (e) { toast('Lỗi khởi động: ' + e.message, true); });
 })();
