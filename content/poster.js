@@ -246,12 +246,25 @@
 
   function norm(s) { return String(s || '').replace(/\s+/g, '').toLowerCase(); }
 
+  /** Số đoạn (dòng) có chữ trong trình soạn thảo Lexical (mỗi dòng là 1 <p>); null nếu không đếm được. */
+  function blockCount(ed) {
+    const ps = ed.querySelectorAll('p');
+    if (!ps.length) return null;
+    let n = 0;
+    ps.forEach(function (p) { if (String(p.textContent || '').trim()) n++; });
+    return n;
+  }
   function verifyText(ed, expected) {
     const want = norm(expected);
     if (!want) return true;
     const got = norm(editorText(ed));
     const head = want.slice(0, Math.min(30, want.length));
-    return got.indexOf(head) >= 0 && got.length >= want.length * 0.85;
+    if (!(got.indexOf(head) >= 0 && got.length >= want.length * 0.85)) return false;
+    // xuống dòng phải được giữ: Facebook gộp mọi dòng thành 1 khối nếu chèn sai cách
+    const lines = String(expected).split(/\r?\n/).filter(function (l) { return l.trim(); }).length;
+    const blocks = blockCount(ed);
+    if (lines >= 2 && blocks != null && blocks < lines) return false;
+    return true;
   }
   FBGP.verifyText = verifyText;
 
@@ -305,6 +318,28 @@
     ed.dispatchEvent(evt);
   }
 
+  /** Xuống dòng trong trình soạn thảo của Facebook (Lexical): execCommand('insertParagraph') bị bỏ qua,
+   *  nên thử beforeinput insertParagraph → execCommand → phím Enter, dừng ở cách làm tăng số đoạn. */
+  async function newParagraph(ed) {
+    const count = function () { return ed.querySelectorAll('p').length; };
+    const before = count();
+    // Lexical cập nhật DOM không đồng bộ -> chờ một nhịp rồi mới kiểm tra, tránh xuống dòng 2 lần
+    const settled = async function () {
+      for (let k = 0; k < 4; k++) { if (count() > before) return true; await sleep(25); }
+      return count() > before;
+    };
+    try {
+      ed.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertParagraph', bubbles: true, cancelable: true, composed: true }));
+    } catch (e) { /* trình duyệt cũ */ }
+    if (await settled()) { placeCaretAtEnd(ed); return true; }
+    exec('insertParagraph');
+    if (await settled()) { placeCaretAtEnd(ed); return true; }
+    pressEnter(ed, false);
+    if (await settled()) { placeCaretAtEnd(ed); return true; }
+    return false;
+  }
+  FBGP.newParagraph = newParagraph;
+
   function pressEnter(ed, shift) {
     const init = { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, shiftKey: !!shift, bubbles: true, cancelable: true };
     ed.dispatchEvent(new KeyboardEvent('keydown', init));
@@ -322,13 +357,26 @@
     await human(200, 500);
     clearEditor(ed);
     placeCaretAtEnd(ed);
+    const t0 = Date.now();
+    let planned = 0;
     for (let i = 0; i < plan.chunks.length; i++) {
       checkCancel();
       const c = plan.chunks[i];
+      // gõ chậm hơn kế hoạch quá nhiều (Chrome bóp hẹn giờ của tab nền) -> dán phần còn lại
+      const lagging = i > 0 && Date.now() - t0 > planned * (FBGP.config.speed || 1) + 20000;
+      // tab bị ẩn (cửa sổ tự động bị che/thu nhỏ): Chrome làm chậm hẹn giờ ~1 giây/lần -> gõ tiếp sẽ quá giờ,
+      // nên dán phần còn lại một lần
+      if (i > 0 && (lagging || document.visibilityState === 'hidden')) {
+        const rest = plan.chunks.slice(i).map(function (x) { return x.nl ? '\n' : x.t; }).join('');
+        placeCaretAtEnd(ed);
+        pasteText(ed, rest);
+        break;
+      }
       let ok;
-      if (c.nl) { ok = exec('insertParagraph'); if (!ok) { pressEnter(ed, false); ok = true; } }
+      if (c.nl) { await newParagraph(ed); ok = true; }
       else ok = exec('insertText', c.t);
       if (!ok && i === 0) return null;
+      planned += (c.d || 0);
       await sleep((c.d || 0) * FBGP.config.speed);
     }
     if (await waitFor(function () { return verifyText(ed, text); }, T.verifyText, 150)) return 'typed';
@@ -358,9 +406,7 @@
     const lines = String(text).split(/\r?\n/);
     for (let i = 0; i < lines.length; i++) {
       if (lines[i]) exec('insertText', lines[i]);
-      if (i < lines.length - 1) {
-        if (!exec('insertParagraph')) pressEnter(ed, false);
-      }
+      if (i < lines.length - 1) await newParagraph(ed);
       if (i % 5 === 4) await sleep(30 * FBGP.config.speed + 10);
     }
     if (await waitFor(function () { return verifyText(ed, text); }, T.verifyText, 150)) return 'execCommand';
