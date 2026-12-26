@@ -35,9 +35,27 @@
     return new Promise(function (r) { setTimeout(r, Math.max(0, ms)); }).then(checkCancel);
   }
 
+  // nhịp trong trang do background gửi kèm lệnh (lib/pacing.js): { read: [ms,ms], step: [ms,ms], typing: kế hoạch gõ }
+  let STEP = null;
   function human(min, max) {
-    return sleep(rand(min || T.humanMin, max || T.humanMax) * FBGP.config.speed);
+    const lo = min || (STEP ? STEP[0] : T.humanMin);
+    const hi = max || (STEP ? STEP[1] : T.humanMax);
+    return sleep(rand(lo, hi) * FBGP.config.speed);
   }
+
+  /** Như người mới mở trang: cuộn xuống đọc vài bài (2–4 lần cuộn, bước khác nhau) trong khoảng read ms rồi cuộn lại lên đầu. */
+  async function readPage(range) {
+    if (!range) return;
+    const total = rand(range[0], range[1]);
+    const steps = rand(2, 4);
+    for (let i = 0; i < steps; i++) {
+      try { globalThis.scrollBy(0, (i === steps - 1 && Math.random() < 0.3 ? -1 : 1) * rand(180, 650)); } catch (e) { /* */ }
+      await sleep(total / steps * (0.6 + Math.random() * 0.8) * FBGP.config.speed);
+    }
+    try { globalThis.scrollTo(0, 0); } catch (e) { /* */ }
+    await human(400, 1100);
+  }
+  FBGP.readPage = readPage;
 
   async function waitFor(fn, timeout, interval) {
     const end = Date.now() + timeout;
@@ -157,6 +175,16 @@
   }
   FBGP.findComposerTrigger = findComposerTrigger;
 
+  /** Nhóm Mua & bán: tab "Thảo luận" (chỉ khi chưa có ô viết bài). -> { __fbgpDiscussion, el } | null */
+  function findDiscussionTab() {
+    const D = SEL.discussionTab;
+    if (!D) return null;
+    const els = qsaMulti(document, D.selectors).filter(isVisible);
+    const el = els.find(function (a) { return matchesAny((a.textContent || '').trim(), D.patterns); }) || els[0];
+    return el ? { __fbgpDiscussion: true, el: el } : null;
+  }
+  FBGP.findDiscussionTab = findDiscussionTab;
+
   function isExcludedEditor(ed) {
     return matchesAny(labelOf(ed), SEL.editorExcludePatterns) ||
       matchesAny(String(ed.getAttribute('aria-placeholder') || ''), SEL.editorExcludePatterns);
@@ -218,12 +246,25 @@
 
   function norm(s) { return String(s || '').replace(/\s+/g, '').toLowerCase(); }
 
+  /** Số đoạn (dòng) có chữ trong trình soạn thảo Lexical (mỗi dòng là 1 <p>); null nếu không đếm được. */
+  function blockCount(ed) {
+    const ps = ed.querySelectorAll('p');
+    if (!ps.length) return null;
+    let n = 0;
+    ps.forEach(function (p) { if (String(p.textContent || '').trim()) n++; });
+    return n;
+  }
   function verifyText(ed, expected) {
     const want = norm(expected);
     if (!want) return true;
     const got = norm(editorText(ed));
     const head = want.slice(0, Math.min(30, want.length));
-    return got.indexOf(head) >= 0 && got.length >= want.length * 0.85;
+    if (!(got.indexOf(head) >= 0 && got.length >= want.length * 0.85)) return false;
+    // xuống dòng phải được giữ: Facebook gộp mọi dòng thành 1 khối nếu chèn sai cách
+    const lines = String(expected).split(/\r?\n/).filter(function (l) { return l.trim(); }).length;
+    const blocks = blockCount(ed);
+    if (lines >= 2 && blocks != null && blocks < lines) return false;
+    return true;
   }
   FBGP.verifyText = verifyText;
 
@@ -277,6 +318,28 @@
     ed.dispatchEvent(evt);
   }
 
+  /** Xuống dòng trong trình soạn thảo của Facebook (Lexical): execCommand('insertParagraph') bị bỏ qua,
+   *  nên thử beforeinput insertParagraph → execCommand → phím Enter, dừng ở cách làm tăng số đoạn. */
+  async function newParagraph(ed) {
+    const count = function () { return ed.querySelectorAll('p').length; };
+    const before = count();
+    // Lexical cập nhật DOM không đồng bộ -> chờ một nhịp rồi mới kiểm tra, tránh xuống dòng 2 lần
+    const settled = async function () {
+      for (let k = 0; k < 4; k++) { if (count() > before) return true; await sleep(25); }
+      return count() > before;
+    };
+    try {
+      ed.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertParagraph', bubbles: true, cancelable: true, composed: true }));
+    } catch (e) { /* trình duyệt cũ */ }
+    if (await settled()) { placeCaretAtEnd(ed); return true; }
+    exec('insertParagraph');
+    if (await settled()) { placeCaretAtEnd(ed); return true; }
+    pressEnter(ed, false);
+    if (await settled()) { placeCaretAtEnd(ed); return true; }
+    return false;
+  }
+  FBGP.newParagraph = newParagraph;
+
   function pressEnter(ed, shift) {
     const init = { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, shiftKey: !!shift, bubbles: true, cancelable: true };
     ed.dispatchEvent(new KeyboardEvent('keydown', init));
@@ -284,7 +347,50 @@
     ed.dispatchEvent(new KeyboardEvent('keyup', init));
   }
 
-  async function insertText(ed, text) {
+  /** "Gõ như người": chèn từng cụm 1–6 ký tự (execCommand insertText) với độ trễ trong kế hoạch, xuống dòng = insertParagraph.
+   *  Trình soạn thảo không nhận -> null (dán như cũ). */
+  async function typeText(ed, plan, text) {
+    if (!plan || !plan.chunks || !plan.chunks.length) return null;
+    const joined = plan.chunks.map(function (c) { return c.nl ? '\n' : c.t; }).join('');
+    if (norm(joined) !== norm(text)) return null; // kế hoạch không khớp nội dung
+    placeCaretAtEnd(ed);
+    await human(200, 500);
+    clearEditor(ed);
+    placeCaretAtEnd(ed);
+    const t0 = Date.now();
+    let planned = 0;
+    for (let i = 0; i < plan.chunks.length; i++) {
+      checkCancel();
+      const c = plan.chunks[i];
+      // gõ chậm hơn kế hoạch quá nhiều (Chrome bóp hẹn giờ của tab nền) -> dán phần còn lại
+      const lagging = i > 0 && Date.now() - t0 > planned * (FBGP.config.speed || 1) + 20000;
+      // tab bị ẩn (cửa sổ tự động bị che/thu nhỏ): Chrome làm chậm hẹn giờ ~1 giây/lần -> gõ tiếp sẽ quá giờ,
+      // nên dán phần còn lại một lần
+      if (i > 0 && (lagging || document.visibilityState === 'hidden')) {
+        const rest = plan.chunks.slice(i).map(function (x) { return x.nl ? '\n' : x.t; }).join('');
+        placeCaretAtEnd(ed);
+        pasteText(ed, rest);
+        break;
+      }
+      let ok;
+      if (c.nl) { await newParagraph(ed); ok = true; }
+      else ok = exec('insertText', c.t);
+      if (!ok && i === 0) return null;
+      planned += (c.d || 0);
+      await sleep((c.d || 0) * FBGP.config.speed);
+    }
+    if (await waitFor(function () { return verifyText(ed, text); }, T.verifyText, 150)) return 'typed';
+    return null;
+  }
+  FBGP.typeText = typeText;
+
+  async function insertText(ed, text, plan) {
+    if (plan) {
+      try {
+        const m = await typeText(ed, plan, text);
+        if (m) return m;
+      } catch (e) { if (e instanceof FBGPError && e.status === 'cancelled') throw e; }
+    }
     placeCaretAtEnd(ed);
     await human(200, 500);
     clearEditor(ed);
@@ -300,9 +406,7 @@
     const lines = String(text).split(/\r?\n/);
     for (let i = 0; i < lines.length; i++) {
       if (lines[i]) exec('insertText', lines[i]);
-      if (i < lines.length - 1) {
-        if (!exec('insertParagraph')) pressEnter(ed, false);
-      }
+      if (i < lines.length - 1) await newParagraph(ed);
       if (i % 5 === 4) await sleep(30 * FBGP.config.speed + 10);
     }
     if (await waitFor(function () { return verifyText(ed, text); }, T.verifyText, 150)) return 'execCommand';
@@ -366,7 +470,7 @@
   // Viền phát sáng quanh màn hình + banner trên cùng, trong shadow DOM để CSS của Facebook không phá được.
   const OVERLAY_ID = 'fbgp-overlay';
   const TITLE_PREFIX = '🤖 ';
-  const MSG_AUTO = '🤖 FB Group Poster đang tự động đăng bài – vui lòng không thao tác trên tab này';
+  const MSG_AUTO = '🤖 BĐS Poster đang tự động đăng bài – vui lòng không thao tác trên tab này';
   const MSG_REVIEW = 'Kiểm tra rồi bấm Đăng';
   const OVERLAY_CSS = [
     ':host{all:initial}',
@@ -469,6 +573,19 @@
 
   // đếm ngược giữa 2 nhóm (background gửi FBGP_WAIT)
   let waitTimer = null;
+  function p2(n) { return (n < 10 ? '0' : '') + n; }
+  /** Nhãn chờ đặc biệt (giống lib/pacing.js waitText): nghỉ giải lao / ngoài giờ / giãn cách / giãn nhịp. */
+  function waitKindText(kind, remainSec, at) {
+    const mmss = Math.floor(remainSec / 60) + ':' + p2(remainSec % 60);
+    const d = new Date(at);
+    const clock = d.getHours() + ':' + p2(d.getMinutes());
+    if (kind === 'break') return '☕ Đang nghỉ giải lao ' + mmss;
+    if (kind === 'hours') return '🌙 Ngoài giờ hoạt động – tiếp tục lúc ' + clock;
+    if (kind === 'cooldown') return '⏳ Giãn cách giữa các lượt – bắt đầu lúc ' + clock;
+    if (kind === 'spread') return 'Giãn nhịp vì sắp chạm giới hạn ngày – còn ' + mmss;
+    return null;
+  }
+  FBGP.waitKindText = waitKindText;
   function showWait(m) {
     clearInterval(waitTimer);
     const skew = Date.now() - (m.now || Date.now()); // lệch đồng hồ giữa trang và background
@@ -483,8 +600,10 @@
       const remain = Math.max(0, nextAt - ref);
       const total = Math.max(remain, m.total || remain, 1);
       const w = { remainSec: Math.ceil(remain / 1000), totalSec: Math.round(total / 1000), paused: !!m.paused };
-      OV.msg = '🤖 ' + (m.paused ? '⏸ Tạm dừng – còn ' + w.remainSec + 's / ' + w.totalSec + 's trước nhóm tiếp theo'
-        : 'Chờ ' + w.remainSec + 's / ' + w.totalSec + 's trước nhóm tiếp theo – tab này vẫn do FB Group Poster điều khiển');
+      const special = waitKindText(m.kind, w.remainSec, nextAt);
+      if (special) OV.msg = '🤖 ' + (m.paused ? '⏸ Tạm dừng – ' : '') + special + ' – tab này vẫn do BĐS Poster điều khiển';
+      else OV.msg = '🤖 ' + (m.paused ? '⏸ Tạm dừng – còn ' + w.remainSec + 's / ' + w.totalSec + 's trước nhóm tiếp theo'
+        : 'Chờ ' + w.remainSec + 's / ' + w.totalSec + 's trước nhóm tiếp theo – tab này vẫn do BĐS Poster điều khiển');
       renderOverlay();
       const bar = OV.root.querySelector('.wait');
       bar.hidden = false;
@@ -668,7 +787,8 @@
       await insertText(box, job.comment);
       await human(500, 1200);
       pressEnter(box, false);
-      const gone = function () { return !norm(editorText(box)) || !box.isConnected; };
+      // ô bình luận trống lại / biến mất = đã gửi; Facebook hiện thông báo chặn -> ném lỗi dừng chiến dịch
+      const gone = function () { checkBlocked(); return !norm(editorText(box)) || !box.isConnected; };
       let sent = await waitFor(gone, 3000 * speed, 300);
       if (!sent) {
         // Enter chưa gửi được: bấm nút gửi bên cạnh ô bình luận
@@ -704,17 +824,26 @@
   }
 
   async function runJob(job, getImage) {
+    STEP = job.human && Array.isArray(job.human.step) ? job.human.step : null;
     // 0. đăng nhập?
     if (qsaMulti(document, SEL.loginIndicators).some(isVisible)) {
       throw new FBGPError('Chưa đăng nhập Facebook trong Chrome', { stop: true });
     }
     checkBlocked();
+    // như người: lướt đọc trang nhóm vài giây trước khi viết bài
+    if (job.human && job.human.read) { await readPage(job.human.read); checkBlocked(); }
     const pendingBefore = pendingCount();
 
     // 1. mở hộp thoại
     let found = findDialogWithEditor();
     if (!found) {
-      const trigger = await waitFor(findComposerTrigger, T.findComposer, 500);
+      let trigger = await waitFor(function () { return findComposerTrigger() || findDiscussionTab(); }, T.findComposer, 500);
+      if (trigger && trigger.__fbgpDiscussion) {
+        // nhóm Mua & bán: chuyển sang tab "Thảo luận" (Facebook chuyển trang tại chỗ) rồi tìm lại ô viết bài
+        await human();
+        clickEl(trigger.el);
+        trigger = await waitFor(findComposerTrigger, T.findComposer, 500);
+      }
       if (!trigger) {
         if (findJoinButton()) throw new FBGPError('Chưa tham gia nhóm – không có ô viết bài');
         throw new FBGPError('Không tìm thấy ô viết bài – có thể chưa tham gia nhóm, nhóm tắt đăng bài hoặc Facebook đổi giao diện');
@@ -730,7 +859,7 @@
     await human();
 
     // 2. nội dung
-    const method = await insertText(editor, job.text);
+    const method = await insertText(editor, job.text, job.human && job.human.typing);
     await human();
 
     // 3. ảnh
