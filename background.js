@@ -1,9 +1,12 @@
 /* Service worker: điều phối hàng đợi đăng bài.
  * Trạng thái lưu trong chrome.storage.local["runState"] để sống sót khi worker bị tắt. */
-importScripts('lib/common.js', 'lib/db.js', 'lib/ai.js', 'lib/bds.js', 'lib/qrcode.js', 'lib/bds-build.js');
+importScripts('lib/common.js', 'lib/db.js', 'lib/ai.js', 'lib/finder.js', 'lib/pacing.js', 'lib/cleanup.js',
+  'lib/bds.js', 'lib/bds-sched.js', 'lib/bds-store.js', 'lib/qrcode.js', 'lib/bds-build.js');
 
 const C = self.FBGPCommon;
+const P = self.FBGPPacing;
 const AI = self.FBGPAI;
+const CL = self.FBGPCleanup;
 const BDS = self.FBGPBds;
 const STATE_KEY = 'runState';
 const HISTORY_KEY = 'history';
@@ -24,20 +27,82 @@ async function getState() {
   return r[STATE_KEY] || null;
 }
 
+// ---------------------------------------------------------------- nhịp chạy như người (lib/pacing.js)
+const PACING_KEY = 'pacing';     // cài đặt "Tốc độ & an toàn"
+const PLOG_KEY = 'pacingLog';    // đếm thao tác theo ngày, thao tác cuối theo loại, thứ tự lượt trước
+/** Cấu hình nhịp chạy hiệu lực. Chưa có cài đặt (chưa di trú) -> giữ khoảng chờ cũ của lượt (legacyCfg). */
+async function pacingEff(legacyCfg) {
+  const r = await chrome.storage.local.get(PACING_KEY);
+  return r[PACING_KEY] ? P.effective(r[PACING_KEY], Date.now()) : P.legacy(legacyCfg);
+}
+/** Cấu hình cho lượt đang chạy: lượt bắt đầu theo cài đặt cũ giữ nguyên tới hết; còn lại đọc cài đặt mới nhất. */
+async function runPacing(st) {
+  if (!st || !st.pace || st.pace.legacy) return P.legacy(st && st.config);
+  const r = await chrome.storage.local.get(PACING_KEY);
+  return P.effective(r[PACING_KEY] || {}, Date.now());
+}
+async function getPlog() { return P.logFor((await chrome.storage.local.get(PLOG_KEY))[PLOG_KEY], Date.now()); }
+let plogLock = Promise.resolve();
+/** Cập nhật nhật ký nhịp chạy tuần tự: fn(log) -> log mới. */
+function plogTx(fn) {
+  const p = plogLock.then(async function () {
+    const l = fn(await getPlog());
+    await chrome.storage.local.set({ [PLOG_KEY]: l });
+    return l;
+  });
+  plogLock = p.catch(function () {});
+  return p;
+}
+/** Ghi 1 thao tác thật (counts=false: chỉ ghi thời điểm, không tính vào giới hạn ngày). */
+function plogAction(type, counts) { return plogTx(function (l) { return P.recordAction(l, type, Date.now(), counts); }); }
+function capText(type, eff, ci) {
+  return 'Hôm nay đã đủ ' + ci.used + '/' + ci.cap + ' ' + P.TYPE_LABEL[type] + ' – giới hạn mỗi ngày của chế độ “' + eff.label + '”' +
+    (eff.ramp && eff.ramp.factor < 1 ? ' (tài khoản mới: ngày ' + (eff.ramp.day + 1) + '/7)' : '');
+}
+/** Di trú: tạo cài đặt nhịp chạy (khoảng chờ cũ chuyển vào "Tuỳ chỉnh"). */
+async function migratePacing() {
+  const r = await chrome.storage.local.get([PACING_KEY, 'settings', 'finderSettings']);
+  const m = P.migrate(r[PACING_KEY], r.settings, r.finderSettings);
+  if (m.changed) await chrome.storage.local.set({ [PACING_KEY]: m.pacing });
+  return m.pacing;
+}
+/** Đang chờ dài ngoài giờ hoạt động -> không cần giữ máy thức. */
+function busyRunning(st) { return !!st && st.status === 'running' && !(st.phase === 'waiting' && st.waitKind === 'hours'); }
+const WAIT_TITLES = { break: ['☕ Nghỉ giải lao đến ', 'purple'], hours: ['🌙 Ngoài giờ – tiếp tục ', 'purple'], cooldown: ['⏳ Giãn cách – bắt đầu ', 'cyan'] };
+/** Tiêu đề nhóm tab khi đang nghỉ giải lao / ngoài giờ / giãn cách (null = không áp dụng). */
+function waitIndicator(st, frac) {
+  if (!st || st.status !== 'running' || st.phase !== 'waiting' || !st.nextAt || !WAIT_TITLES[st.waitKind]) return null;
+  const w = WAIT_TITLES[st.waitKind];
+  return { title: w[0] + P.fmtClock(st.nextAt) + ' · ' + frac, color: w[1] };
+}
+
 // ---------------------------------------------------------------- nhật ký chẩn đoán (vòng 200 dòng)
 const DIAG_KEY = 'diagLog';
 const DIAG_MAX = 200;
+const DIAG_STR_MAX = 4000;     // chuỗi quá dài trong 1 dòng chẩn đoán -> cắt
 let diagQueue = Promise.resolve();
-/** Ghi 1 sự kiện vào chrome.storage.local["diagLog"] (giữ 200 dòng gần nhất). Không bao giờ ném lỗi. */
+let diagBuf = [];
+let diagPending = false;
+/** Ghi các sự kiện đang chờ trong 1 lần (sự kiện tới trong lúc đang ghi được gộp vào lần ghi sau). */
+async function diagWrite() {
+  diagPending = false;
+  const batch = diagBuf; diagBuf = [];
+  if (!batch.length) return;
+  const r = await chrome.storage.local.get(DIAG_KEY);
+  const a = (Array.isArray(r[DIAG_KEY]) ? r[DIAG_KEY] : []).concat(batch);
+  if (a.length > DIAG_MAX) a.splice(0, a.length - DIAG_MAX);
+  await chrome.storage.local.set({ [DIAG_KEY]: a });
+}
+/** Ghi 1 sự kiện vào chrome.storage.local["diagLog"] (giữ 200 dòng gần nhất). Trước đây mỗi sự kiện đọc + ghi lại cả 200 dòng;
+ *  nay các sự kiện liên tiếp được gộp thành 1 lần ghi. Không bao giờ ném lỗi. */
 function diag(type, data) {
   const e = Object.assign({ t: Date.now() }, data || {}, { type: type });
-  diagQueue = diagQueue.then(async function () {
-    const r = await chrome.storage.local.get(DIAG_KEY);
-    const a = Array.isArray(r[DIAG_KEY]) ? r[DIAG_KEY] : [];
-    a.push(e);
-    if (a.length > DIAG_MAX) a.splice(0, a.length - DIAG_MAX);
-    await chrome.storage.local.set({ [DIAG_KEY]: a });
-  }).catch(function () {});
+  Object.keys(e).forEach(function (k) { if (typeof e[k] === 'string' && e[k].length > DIAG_STR_MAX) e[k] = e[k].slice(0, DIAG_STR_MAX) + '…'; });
+  diagBuf.push(e);
+  if (!diagPending) {
+    diagPending = true;
+    diagQueue = diagQueue.then(diagWrite).catch(function () {});
+  }
   return diagQueue;
 }
 function stateSig(s) {
@@ -126,6 +191,7 @@ async function openPostWindow(url, focus) {
   }
   if (tabId == null) throw new StepError('Không mở được cửa sổ đăng bài');
   diag('api.windows.create', { windowId: w.id, tabId: tabId, focused: !!focus });
+  await rememberOwnedWindow(w.id);
   return { windowId: w.id, tabId: tabId };
 }
 
@@ -271,11 +337,11 @@ async function onPostWindowGone(expectTab, expectWin) {
 const WINDOW_CLOSED_NOTE = 'Cửa sổ đăng bài đã bị đóng → đã tạm dừng. Bấm “Tiếp tục” để mở lại cửa sổ và chạy tiếp.';
 
 // ---------------------------------------------------------------- chỉ báo: nhóm tab, huy hiệu icon, giữ máy thức
-const FINAL_LINGER_MS = 5000;
+const FINAL_LINGER_MS = 6000; // "✅ Xong" hiện ~6 giây rồi mới gỡ nhóm tab / tự đóng cửa sổ
 let indTimer = null;
 let lastBadgeKey = '';
 let lastGroupKey = '';
-let keepAwake = false;
+let keepAwake = null;   // null: chưa đồng bộ trong phiên worker này -> lần đầu luôn gọi API (worker khởi động lại vẫn nhả khoá cũ)
 let lingerTimer = null;
 
 function progressOf(s) {
@@ -290,20 +356,25 @@ function indicatorFor(s) {
   const p = progressOf(s);
   const frac = p.done + '/' + p.total;
   const badgeText = frac.length <= 5 ? frac : (s.status === 'paused' ? '⏸' : '▶');
+  const wi = waitIndicator(s, frac);
+  if (wi) {
+    return { badge: badgeText, badgeColor: '#7c3aed', title: wi.title, color: wi.color, final: false,
+      tooltip: 'BĐS Poster – ' + wi.title.slice(2) };
+  }
   if (s.status === 'running') {
     return { badge: badgeText, badgeColor: '#1a73e8', title: '🤖 Đang đăng ' + frac, color: 'blue', final: false,
-      tooltip: 'FB Group Poster – đang đăng ' + frac + ' nhóm' };
+      tooltip: 'BĐS Poster – đang đăng ' + frac + ' nhóm' };
   }
   if (s.status === 'paused') {
     return { badge: badgeText, badgeColor: '#f59e0b', title: '⏸ Tạm dừng ' + frac, color: 'yellow', final: false,
-      tooltip: 'FB Group Poster – tạm dừng (' + frac + ')' };
+      tooltip: 'BĐS Poster – tạm dừng (' + frac + ')' };
   }
   if (s.status === 'done') {
     return { badge: '✓', badgeColor: '#188038', title: '✅ Xong ' + frac, color: 'green', final: true,
-      tooltip: 'FB Group Poster – đã đăng xong ' + frac };
+      tooltip: 'BĐS Poster – đã đăng xong ' + frac };
   }
   return { badge: '', badgeColor: '#5f6368', title: '⏹ Đã dừng ' + frac, color: 'grey', final: true,
-    tooltip: 'FB Group Poster' };
+    tooltip: 'BĐS Poster' };
 }
 
 function scheduleIndicators() {
@@ -320,7 +391,7 @@ async function setBadge(text, color, tooltip) {
   try {
     await a.setBadgeText({ text: text });
     if (text && a.setBadgeBackgroundColor) await a.setBadgeBackgroundColor({ color: color });
-    if (a.setTitle) await a.setTitle({ title: tooltip || 'Mở bảng điều khiển FB Group Poster' });
+    if (a.setTitle) await a.setTitle({ title: tooltip || 'Mở bảng điều khiển BĐS Poster' });
   } catch (e) { /* bỏ qua */ }
 }
 
@@ -337,7 +408,19 @@ function syncKeepAwake(s) {
 
 async function syncIndicators() {
   const s = await getState();
-  syncKeepAwake(s);
+  // "Tìm & tham gia nhóm" (bg-finder.js) dùng chung huy hiệu/nhóm tab khi chiến dịch đăng bài không chạy
+  const f = typeof getFinder === 'function' ? await getFinder() : null;
+  const fr = typeof getFriend === 'function' ? await getFriend() : null;
+  const ff = typeof getFF === 'function' ? await getFF() : null;
+  syncKeepAwake({ status: busyRunning(s) || busyRunning(f) || busyRunning(fr) || busyRunning(ff) ? 'running' : 'idle' });
+  // "Lọc bạn bè" (bg-ffilter.js): tải dữ liệu / huỷ kết bạn đang chạy hoặc vừa xong
+  if (ff && typeof ffIndicatorSync === 'function' && await ffIndicatorSync(ff, s, f, fr)) return;
+  // "Kết bạn hàng loạt" (bg-friends.js): lượt đang chạy hoặc vừa xong (chưa gỡ chỉ báo) và không có lượt khác chạy
+  if (fr && typeof friendIndicatorSync === 'function') {
+    const finderNewer = f && !finderActive(f) && !f.indCleared && (f.endedAt || 0) > (fr.endedAt || 0) && !friendActive(fr);
+    if (!finderNewer && await friendIndicatorSync(fr, s, f)) return;
+  }
+  if (f && typeof finderIndicatorSync === 'function' && await finderIndicatorSync(f, s)) return;
   const ind = indicatorFor(s);
   if (!ind) { await setBadge('', '', ''); return; }
   await setBadge(ind.badge, ind.badgeColor, ind.tooltip);
@@ -372,6 +455,127 @@ async function clearFinalIndicators(runId) {
     lastGroupKey = '';
     await update(function (st) { if (st.runId !== runId) return false; st.groupId = null; });
   }
+  await maybeAutoClose('post');
+}
+
+// ---------------------------------------------------------------- tự đóng cửa sổ chạy nền khi xong
+const OWNED_WIN_KEY = 'ownedWindows';   // cửa sổ do tiện ích tạo (chỉ những cửa sổ này mới được tự đóng)
+const ALARM_AUTOCLOSE = 'fbgp-autoclose';
+const AUTOCLOSE_FOCUS_MS = 30000;       // người dùng vừa xem/thao tác cửa sổ trong 30 giây -> hoãn 30 giây
+const USER_STOP_NOTE = 'Người dùng bấm Dừng';
+const lastUserFocus = {};               // windowId -> thời điểm người dùng focus gần nhất
+let autoCloseTimer = null;
+
+async function rememberOwnedWindow(wid) {
+  if (wid == null) return;
+  const list = (await chrome.storage.local.get(OWNED_WIN_KEY))[OWNED_WIN_KEY] || [];
+  if (list.indexOf(wid) >= 0) return;
+  await chrome.storage.local.set({ [OWNED_WIN_KEY]: list.concat([wid]).slice(-20) });
+}
+async function forgetOwnedWindow(wid) {
+  const list = (await chrome.storage.local.get(OWNED_WIN_KEY))[OWNED_WIN_KEY] || [];
+  if (list.indexOf(wid) < 0) return;
+  await chrome.storage.local.set({ [OWNED_WIN_KEY]: list.filter(function (x) { return x !== wid; }) });
+}
+
+/** Lượt chạy kết thúc có được tự đóng cửa sổ không (hàm thuần).
+ *  Đóng: xong bình thường, người dùng bấm Dừng, hết giới hạn trong ngày của tiện ích.
+ *  Giữ lại: Facebook chặn/giới hạn, cần đăng nhập/xác minh ("Tự dừng: …"), nhóm cuối cùng bị lỗi (để người dùng xem trang). */
+function autoCloseVerdict(kind, note, st) {
+  const n = String(note || '');
+  if (kind !== 'done') {
+    if (/^Tự dừng/.test(n)) return false;
+    if (n === USER_STOP_NOTE) return true;
+    return /giới hạn/i.test(n);
+  }
+  const last = st && st.items && st.current >= 0 ? st.items[st.current] : null;
+  return !(last && last.status === 'error');
+}
+
+function scheduleAutoClose(ms) {
+  clearTimeout(autoCloseTimer);
+  autoCloseTimer = setTimeout(function () { autoCloseAll().catch(function () {}); }, ms);
+  // lưới an toàn nếu service worker bị tắt giữa chừng (alarm tối thiểu ~30 giây)
+  chrome.alarms.create(ALARM_AUTOCLOSE, { when: Date.now() + Math.max(ms, SHORT_DELAY_MS) + 1000 });
+}
+async function autoCloseAll() {
+  await maybeAutoClose('post');
+  if (typeof getFinder === 'function') await maybeAutoClose('find');
+  if (typeof getFriend === 'function') await maybeAutoClose('friend');
+  if (typeof getFF === 'function') await maybeAutoClose('ffilter');
+}
+
+/** Đóng cửa sổ chạy nền của lượt vừa xong (kind 'post' | 'find') nếu đủ điều kiện.
+ *  Chỉ đóng cửa sổ do tiện ích tạo; nếu người dùng đã mở thêm tab của họ trong đó thì chỉ đóng tab của tiện ích. */
+async function maybeAutoClose(kind) {
+  const s = await getState();
+  const f = typeof getFinder === 'function' ? await getFinder() : null;
+  const fr = typeof getFriend === 'function' ? await getFriend() : null;
+  const ff = typeof getFF === 'function' ? await getFF() : null;
+  const st = kind === 'post' ? s : (kind === 'friend' ? fr : (kind === 'ffilter' ? ff : f));
+  if (!st || !st.closeOk || !st.endedAt || (st.status !== 'done' && st.status !== 'stopped')) return false;
+  if (st.chaining) return false;                                   // còn bước nối tiếp (tìm -> đánh giá -> tham gia)
+  const active = function (x) { return !!x && (x.status === 'running' || x.status === 'paused'); };
+  if (active(s) || active(f) || active(fr) || active(ff)) return false;          // cửa sổ đang được lượt khác dùng / tạm dừng
+  const wid = st.windowId;
+  if (wid == null) return false;
+  const pc = P.normalize((await chrome.storage.local.get(PACING_KEY))[PACING_KEY]);
+  if (!pc.autoCloseWindow) return false;
+  const owned = (await chrome.storage.local.get(OWNED_WIN_KEY))[OWNED_WIN_KEY] || [];
+  if (owned.indexOf(wid) < 0) { diag('autoclose.skip', { kind: kind, windowId: wid, why: 'not_owned' }); return false; }
+  if (!(await windowExists(wid))) { await forgetOwnedWindow(wid); return false; }
+  const seen = lastUserFocus[wid];
+  if (seen && Date.now() - seen < AUTOCLOSE_FOCUS_MS) {
+    diag('autoclose.postpone', { kind: kind, windowId: wid });
+    scheduleAutoClose(AUTOCLOSE_FOCUS_MS - (Date.now() - seen) + 50);
+    return false;
+  }
+  const ours = [];
+  [s, f, fr, ff].forEach(function (x) {
+    if (!x) return;
+    if (x.tabId != null) ours.push(x.tabId);
+    (Array.isArray(x.ownedTabs) ? x.ownedTabs : []).forEach(function (t) { ours.push(t); });
+  });
+  let inWin = [];
+  try { inWin = await chrome.tabs.query({ windowId: wid }); } catch (e) { /* */ }
+  const mine = inWin.filter(function (t) { return ours.indexOf(t.id) >= 0; }).map(function (t) { return t.id; });
+  const others = inWin.filter(function (t) { return ours.indexOf(t.id) < 0; });
+  // chỉ báo "✅ Xong" chưa kịp gỡ (bộ hẹn giờ chỉ báo bị đặt lại) -> gỡ nhóm tab & huy hiệu trước khi đóng
+  if (st.groupId != null && st.tabId != null && chrome.tabs.ungroup) { try { await chrome.tabs.ungroup(st.tabId); } catch (e) { /* */ } await setBadge('', '', ''); }
+  // xoá id đã lưu trước khi đóng (để các sự kiện onRemoved không coi là "người dùng đóng cửa sổ")
+  await update(function (x) {
+    if (x.windowId !== wid && mine.indexOf(x.tabId) < 0) return false;
+    if (Array.isArray(x.ownedTabs)) x.ownedTabs = x.ownedTabs.filter(function (t) { return mine.indexOf(t) < 0; });
+    x.tabId = null; x.windowId = null; x.groupId = null; x.windowMinimized = false;
+  });
+  if (typeof fUpdate === 'function') {
+    await fUpdate(function (x) {
+      if (x.windowId !== wid && mine.indexOf(x.tabId) < 0) return false;
+      x.tabId = null; x.windowId = null; x.groupId = null;
+    });
+  }
+  if (typeof frUpdate === 'function') {
+    await frUpdate(function (x) {
+      if (x.windowId !== wid && mine.indexOf(x.tabId) < 0) return false;
+      x.tabId = null; x.windowId = null; x.groupId = null;
+    });
+  }
+  if (typeof ffUpdate === 'function') {
+    await ffUpdate(function (x) {
+      if (x.windowId !== wid && mine.indexOf(x.tabId) < 0) return false;
+      x.tabId = null; x.windowId = null; x.groupId = null;
+    });
+  }
+  await forgetOwnedWindow(wid);
+  delete lastUserFocus[wid];
+  syncKeepAwake({ status: 'idle' });
+  try {
+    if (others.length) { if (mine.length) await chrome.tabs.remove(mine); }
+    else if (chrome.windows && chrome.windows.remove) await chrome.windows.remove(wid);
+    else if (mine.length) await chrome.tabs.remove(mine);
+  } catch (e) { diag('autoclose.error', { error: String(e && e.message || e) }); }
+  diag('autoclose.done', { kind: kind, windowId: wid, tabsClosed: mine.length, keptUserTabs: others.length });
+  return true;
 }
 
 /** Đưa tab đăng bài vào nhóm tab "🤖 Đang đăng…" (tạo lại nếu người dùng đã gỡ/di chuyển).
@@ -386,6 +590,7 @@ async function ensureTabGroup(tabId) {
     // "cửa sổ hiện tại" (với service worker = cửa sổ hoạt động gần nhất, tức cửa sổ chính của người dùng)
     // và KÉO tab sang đó -> cửa sổ đăng bài rỗng, tự đóng -> chiến dịch bị tạm dừng (lỗi v1.2.1).
     const gid = await chrome.tabs.group({ tabIds: [tabId], createProperties: { windowId: tab.windowId } });
+    rememberGroup(gid, "background").catch(function () {});
     diag('api.tabs.group', { tabId: tabId, windowId: tab.windowId, groupId: gid });
     lastGroupKey = '';
     await update(function (st) { if (st.tabId !== tabId) return false; st.groupId = gid; });
@@ -497,6 +702,13 @@ async function startCampaign(cfg) {
   if (cur && (cur.status === 'running' || cur.status === 'paused')) {
     throw new Error('Đang có chiến dịch chạy/tạm dừng. Hãy dừng nó trước.');
   }
+  const frz = typeof getFriend === 'function' ? await getFriend() : null;
+  if (frz && (frz.status === 'running' || frz.status === 'paused')) throw new Error('Đang có lượt kết bạn chạy/tạm dừng – hãy dừng nó trước.');
+  if (typeof getFF === 'function' && ffActive(await getFF())) throw new Error('Đang có lượt “Lọc bạn bè” chạy – hãy dừng nó trước.');
+  const fz = typeof getFinder === 'function' ? await getFinder() : null;
+  if (fz && (fz.status === 'running' || fz.status === 'paused')) {
+    throw new Error('Đang có lượt tìm/tham gia nhóm chạy – hãy dừng nó ở mục "Tìm & tham gia nhóm" trước.');
+  }
   let tpl;
   if (cfg.postKind === 'daily') {
     // "Bài theo ngày": bản nháp theo ngày, không nằm trong thư viện bài mẫu
@@ -520,13 +732,23 @@ async function startCampaign(cfg) {
     return true;
   });
   if (!groups.length) throw new Error('Chưa chọn nhóm nào');
-  if (cfg.shuffle) groups = C.shuffle(groups);
-  const maxGroups = Math.max(1, Number(cfg.maxGroups) || 20);
-  const truncated = groups.length > maxGroups ? groups.length - maxGroups : 0;
-  groups = groups.slice(0, maxGroups);
 
   let delayMin = Math.max(5, Number(cfg.delayMin) || 60);
   let delayMax = Math.max(delayMin, Number(cfg.delayMax) || 150);
+  const eff = await pacingEff({ delayMin: delayMin, delayMax: delayMax });
+  const plog = await getPlog();
+  const ci = P.capInfo(eff, plog, 'post', Date.now());
+  if (ci.left <= 0) throw new Error(capText('post', eff, ci) + '. Hãy để mai đăng tiếp hoặc đổi chế độ ở mục “Tốc độ & an toàn”.');
+
+  // thứ tự ngẫu nhiên mỗi lượt, tránh lặp lại đúng thứ tự lượt trước
+  if (cfg.shuffle) groups = eff.legacy ? C.shuffle(groups) : P.shuffleAvoid(groups, plog.order.post);
+  const maxGroups = Math.max(1, Number(cfg.maxGroups) || 20);
+  const truncated = groups.length > maxGroups ? groups.length - maxGroups : 0;
+  groups = groups.slice(0, maxGroups);
+  const notes = [];
+  if (truncated) notes.push('Đã cắt bớt ' + truncated + ' nhóm do giới hạn ' + maxGroups + ' nhóm/lượt');
+  if (ci.cap != null && groups.length > ci.left) notes.push('Hôm nay chỉ còn ' + ci.left + '/' + ci.cap + ' bài theo chế độ “' + eff.label + '” – các nhóm còn lại để mai đăng tiếp');
+  const gate = P.gateStart({ type: 'post', eff: eff, log: plog, now: Date.now() });
 
   const SOURCES = ['spintax', 'variants', 'ai'];
   const contentSource = SOURCES.indexOf(cfg.contentSource) >= 0 ? cfg.contentSource : 'spintax';
@@ -544,7 +766,7 @@ async function startCampaign(cfg) {
     phase: 'idle',
     startedAt: Date.now(),
     endedAt: null,
-    note: truncated ? ('Đã cắt bớt ' + truncated + ' nhóm do giới hạn ' + maxGroups + ' nhóm/lượt') : '',
+    note: notes.join(' | '),
     config: {
       templateId: tpl.id,
       templateName: tpl.name,
@@ -581,18 +803,31 @@ async function startCampaign(cfg) {
     tabId: prevTab || null,
     windowId: (cur && cur.windowId) || null,
     groupId: cur && cur.groupId != null ? cur.groupId : null,
-    windowMinimized: false
+    windowMinimized: false,
+    pace: P.initPace(eff),
+    pacing: eff.legacy ? null : { preset: eff.preset, label: eff.label }
   };
+  if (gate.waitUntil) {
+    // ngoài giờ hoạt động / vừa chạy lượt khác: bắt đầu bằng một khoảng chờ, tự chạy khi tới giờ
+    state.phase = 'waiting'; state.nextAt = gate.waitUntil; state.waitTotal = gate.waitUntil - Date.now();
+    state.waitKind = gate.waitKind; state.waitReason = gate.reason;
+  }
   await setState(state);
+  if (!eff.legacy && cfg.shuffle) await plogTx(function (l) { return P.recordOrder(l, 'post', groups.map(function (g) { return String(g.id).toLowerCase(); }), Date.now()); });
   await chrome.alarms.clear(ALARM_NEXT);
   await chrome.alarms.clear(ALARM_WATCHDOG);
-  step();
+  if (gate.waitUntil) await chrome.alarms.create(ALARM_NEXT, { when: Math.max(gate.waitUntil, Date.now() + SHORT_DELAY_MS) });
+  else step();
   return state;
 }
 
-async function scheduleNext(ms, totalMs) {
+async function scheduleNext(ms, totalMs, kind, pace) {
   const when = Date.now() + ms;
-  const s = await update(function (st) { st.phase = 'waiting'; st.nextAt = when; st.waitTotal = totalMs || ms; });
+  const s = await update(function (st) {
+    st.phase = 'waiting'; st.nextAt = when; st.waitTotal = totalMs || ms; st.waitKind = kind || 'gap';
+    if (pace) st.pace = pace;
+    if (kind !== 'cooldown') st.waitReason = '';
+  });
   notifyTabWait(s);
   // alarm làm "lưới an toàn" (Chrome làm tròn tối thiểu 30 giây)
   await chrome.alarms.create(ALARM_NEXT, { when: Math.max(when, Date.now() + SHORT_DELAY_MS) });
@@ -618,6 +853,18 @@ async function step() {
     await chrome.alarms.clear(ALARM_NEXT);
     const idx = s.items.findIndex(function (i) { return i.status === 'pending'; });
     if (idx < 0) { await finishRun('done'); return; }
+    const eff = await runPacing(s);
+    if (!eff.legacy) {
+      const now = Date.now();
+      // ngoài giờ hoạt động (máy vừa thức dậy, khoảng chờ trôi qua giờ đóng…) -> chờ tới khung giờ sau
+      if (eff.hoursOn && !P.inWindow(now, eff.hours)) {
+        const at = P.nextWindowStart(now, eff.hours);
+        await scheduleNext(at - now, at - now, 'hours');
+        return;
+      }
+      const ci = P.capInfo(eff, await getPlog(), 'post', now);
+      if (ci.left <= 0) { await finishRun('stopped', capText('post', eff, ci) + ' – các nhóm còn lại để mai đăng tiếp'); return; }
+    }
 
     token = C.uid('job_');
     const tk = token;
@@ -632,10 +879,18 @@ async function step() {
     });
     const cfg = s.config;
     const item = s.items[idx];
-    const budget = (cfg.mode === 'semi' ? 7 : 4) * 60000 + (cfg.imageIds || []).length * 20000 + (cfg.bds ? 90000 : 0);
+    const content = contentFor(s, idx);
+    // thao tác trong trang như người: cuộn & đọc trước khi đăng, nghỉ giữa các bước, gõ phím từng cụm
+    const human = P.humanFor(eff);
+    if (human && eff.typing && content.text) {
+      const plan = P.planTyping(content.text, { maxChars: eff.typingMaxChars });
+      if (plan.mode === 'type') human.typing = plan;
+    }
+    const budget = (cfg.mode === 'semi' ? 7 : 4) * 60000 + (cfg.imageIds || []).length * 20000 +
+      (human ? 15000 + (human.typing ? human.typing.totalMs : 0) : 0) +
+      (cfg.bds ? 90000 : 0);  // BĐS: tìm bài vừa đăng + bình luận link
     await chrome.alarms.create(ALARM_WATCHDOG, { when: Date.now() + budget });
 
-    const content = contentFor(s, idx);
     const s1 = await update(function (st) {
       if (st.token !== tk) return false;
       st.items[idx].source = content.source;
@@ -672,6 +927,7 @@ async function step() {
       imageIds: cfg.imageIds,
       comment: commentFor(st2, item),
       mode: cfg.mode,
+      human: human,
       progress: { index: idx + 1, total: st2.items.length }
     });
     if (!resp || !resp.accepted) throw new StepError((resp && resp.error) || 'Script trên trang không nhận lệnh đăng');
@@ -701,6 +957,7 @@ async function handleResult(msg) {
     }
     st.token = null;
     st.phase = 'idle';
+    CL.slimProcessed(st);   // bài AI tạo sẵn của nhóm đã xử lý không cần nữa (bài đã đăng nằm ở it.text)
   });
   if (!s) return;
   const done = s.items[s.current];
@@ -711,6 +968,11 @@ async function handleResult(msg) {
     try { await recordCycle(done, status, s.config.cycleMode); } catch (e) { console.warn('[FBGP] cycle', e); }
     try { if (self.bdsOnItemDone) await self.bdsOnItemDone(s, done, status); } catch (e) { console.warn('[BDS] posted', e); }
   }
+  // có mở trang & thao tác thật (không phải bỏ qua/huỷ) -> tính nhịp; chỉ bài đã đăng mới tính vào giới hạn ngày
+  const counted = status !== 'skipped' && status !== 'cancelled';
+  if (counted && s.pace && !s.pace.legacy) {
+    try { await plogAction('post', status === 'success' || status === 'pending_approval'); } catch (e) { console.warn('[FBGP] pacing', e); }
+  }
   if (msg.stop) {
     await finishRun('stopped', 'Tự dừng: ' + (msg.error || 'Facebook chặn/giới hạn'));
     return;
@@ -720,8 +982,13 @@ async function handleResult(msg) {
     await finishRun('done');
     return;
   }
-  const delay = C.randInt(s.config.delayMin, s.config.delayMax) * 1000;
-  await scheduleNext(delay, delay);
+  const eff = await runPacing(s);
+  const plan = P.planNext({
+    type: 'post', eff: eff, pace: s.pace || P.initPace(eff), now: Date.now(), counted: counted,
+    pending: s.items.filter(function (i) { return i.status === 'pending'; }).length, log: await getPlog()
+  });
+  plan.pace.legacy = !!eff.legacy;
+  await scheduleNext(plan.ms, plan.ms, plan.kind, plan.pace);
 }
 
 async function finishRun(kind, note) {
@@ -734,6 +1001,7 @@ async function finishRun(kind, note) {
     st.endedAt = Date.now();
     st.nextAt = null;
     st.token = null;
+    st.closeOk = autoCloseVerdict(kind, note, st);
     addNote(st, note);
     st.items.forEach(function (it) {
       if (it.status === 'pending' || it.status === 'posting') {
@@ -741,11 +1009,13 @@ async function finishRun(kind, note) {
         if (!it.error) it.error = 'Chưa đăng (chiến dịch đã dừng)';
       }
     });
+    CL.slimRun(st);
   });
   if (!s || !s.endedAt) return;
   if (s.tabId != null) sendToTab(s.tabId, { type: 'FBGP_IDLE' });
   await appendHistory(s);
   notify(s);
+  if (s.closeOk) scheduleAutoClose(FINAL_LINGER_MS + 500); // dự phòng nếu chỉ báo nhóm tab không chạy
 }
 
 async function appendHistory(s) {
@@ -770,6 +1040,7 @@ async function appendHistory(s) {
     })
   });
   await chrome.storage.local.set({ [HISTORY_KEY]: hist.slice(0, HISTORY_MAX) });
+  if (typeof tlScheduleTrack === 'function') { try { await tlScheduleTrack(s); } catch (e) { /* */ } }
 }
 
 function notify(s) {
@@ -804,7 +1075,7 @@ function notifyTabWait(s) {
   if (!s || s.tabId == null || s.phase !== 'waiting' || !s.nextAt) return;
   const p = progressOf(s);
   sendToTab(s.tabId, {
-    type: 'FBGP_WAIT', nextAt: s.nextAt, total: s.waitTotal || 0, paused: s.status === 'paused', pausedAt: s.pausedAt || null,
+    type: 'FBGP_WAIT', nextAt: s.nextAt, total: s.waitTotal || 0, paused: s.status === 'paused', pausedAt: s.pausedAt || null, kind: s.waitKind || 'gap',
     now: Date.now(), progress: { index: p.done, total: p.total }
   });
 }
@@ -840,6 +1111,7 @@ async function reconcilePostTab() {
     if (others.length && chrome.windows && chrome.windows.create) {
       const w = await chrome.windows.create({ tabId: keep.id, focused: false, state: 'normal', width: WIN_W, height: WIN_H, type: 'normal' });
       diag('api.windows.create', { windowId: w.id, tabId: keep.id, movedFrom: keep.windowId });
+      await rememberOwnedWindow(w.id);
       await update(function (st) { if (st.tabId !== keep.id) return false; st.windowId = w.id; st.groupId = null; });
     }
   } catch (e) { diag('resume.move.error', { error: String(e && e.message || e) }); }
@@ -861,7 +1133,7 @@ async function resumeCampaign() {
   });
   if (s && s.status === 'running') {
     if (s.phase === 'waiting' && s.nextAt) {
-      await scheduleNext(Math.max(0, s.nextAt - Date.now()), s.waitTotal);
+      await scheduleNext(Math.max(0, s.nextAt - Date.now()), s.waitTotal, s.waitKind);
     } else {
       step();
     }
@@ -873,7 +1145,7 @@ async function stopCampaign() {
   const s = await getState();
   if (!s || (s.status !== 'running' && s.status !== 'paused')) return s;
   if (s.tabId != null && s.phase === 'posting') await sendToTab(s.tabId, { type: 'FBGP_CANCEL' });
-  await finishRun('stopped', 'Người dùng bấm Dừng');
+  await finishRun('stopped', USER_STOP_NOTE);
   return getState();
 }
 
@@ -888,6 +1160,8 @@ async function skipCurrent() {
 chrome.alarms.onAlarm.addListener(async function (alarm) {
   if (alarm.name === ALARM_NEXT) {
     step();
+  } else if (alarm.name === ALARM_AUTOCLOSE) {
+    await autoCloseAll();
   } else if (alarm.name === ALARM_WATCHDOG) {
     const s = await getState();
     if (s && s.token) {
@@ -919,6 +1193,7 @@ if (chrome.runtime.onInstalled) {
   chrome.runtime.onInstalled.addListener(function () {
     backfillCycles().catch(function (e) { console.warn('[FBGP] backfill', e); });
     migrateStoredNotes().catch(function (e) { console.warn('[FBGP] notes', e); });
+    migratePacing().catch(function (e) { console.warn('[FBGP] pacing', e); });
   });
 }
 
@@ -1004,7 +1279,11 @@ if (chrome.windows) {
     });
   }
   const recheck = function () { setTimeout(checkPostWindow, 300); };
-  if (chrome.windows.onFocusChanged) chrome.windows.onFocusChanged.addListener(recheck);
+  if (chrome.windows.onFocusChanged) {
+    chrome.windows.onFocusChanged.addListener(recheck);
+    // người dùng xem cửa sổ chạy nền -> hoãn tự đóng 30 giây
+    chrome.windows.onFocusChanged.addListener(function (wid) { if (wid != null && wid >= 0) lastUserFocus[wid] = Date.now(); });
+  }
   if (chrome.windows.onBoundsChanged) chrome.windows.onBoundsChanged.addListener(recheck);
 }
 
@@ -1065,5 +1344,243 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
   } catch (e) { /* */ }
 })();
 
-// Bản BĐS: lịch tự đăng hằng ngày (dùng startCampaign/getState/resumeCampaign ở trên)
+// "Tìm & tham gia nhóm" – nạp sau cùng để dùng chung các hàm ở trên
+importScripts('bg-finder.js');
+// "Kết bạn hàng loạt"
+importScripts('bg-friends.js');
+// ---------------------------------------------------------------- lọc bạn bè / huỷ kết bạn
+importScripts('bg-ffilter.js');
+// công cụ v1.7.0: dọn nhóm, theo dõi bài, yêu cầu chờ duyệt, ứng viên, lời mời kết bạn
+importScripts('bg-tools.js');
+
+// ---------------------------------------------------------------- dọn nhóm tab của các lượt đã xong (v1.8.3)
+// Chỉ báo nhóm tab chỉ đồng bộ cho MỘT lượt ưu tiên, nên nhóm của lượt khác (kết bạn, tải bạn bè, huỷ kết bạn…)
+// có thể bị "đóng băng" sau khi xong. Định kỳ + khi lượt kết thúc: nhóm nào của tiện ích mà không còn lượt
+// đang chạy/tạm dừng dùng -> đóng các tab trong nhóm (giữ tab nếu lượt dừng vì Facebook chặn, chỉ gỡ nhóm).
+const OWNED_GROUPS_KEY = 'ownedGroups';
+const ALARM_GROUP_SWEEP = 'fbgp-groupsweep';
+const GROUP_SWEEP_GRACE_MS = 15000;   // để chỉ báo "✅ Xong" kịp hiện vài giây
+async function rememberGroup(gid, kind) {
+  if (gid == null) return;
+  const list = (await chrome.storage.local.get(OWNED_GROUPS_KEY))[OWNED_GROUPS_KEY] || [];
+  if (list.some(function (g) { return g.id === gid; })) return;
+  await chrome.storage.local.set({ [OWNED_GROUPS_KEY]: list.concat([{ id: gid, kind: kind || '' }]).slice(-50) });
+  armGroupSweep();
+}
+if (chrome.tabGroups && chrome.tabGroups.onUpdated) {
+  // nhóm do tiện ích tạo luôn được đặt tên bằng chỉ báo -> ghi nhận khi id trùng với nhóm của một lượt chạy
+  chrome.tabGroups.onUpdated.addListener(function (g) {
+    sweepStates().then(function (sts) {
+      const own = sts.find(function (x) { return x.st && x.st.groupId === g.id; });
+      if (own) rememberGroup(g.id, own.kind);
+    }).catch(function () {});
+  });
+}
+async function sweepStates() {
+  const out = [{ kind: 'post', st: await getState() }];
+  if (typeof getFinder === 'function') out.push({ kind: 'find', st: await getFinder() });
+  if (typeof getFriend === 'function') out.push({ kind: 'friend', st: await getFriend() });
+  if (typeof getFF === 'function') out.push({ kind: 'ffilter', st: await getFF() });
+  return out;
+}
+// tiêu đề chỉ báo của tiện ích luôn bắt đầu bằng một trong các biểu tượng này + dấu cách
+const OUR_TITLE_RE = /^(🤖|⏸|✅|⏹|☕|🌙|⏳|🤝|🔎|✂|🧪|➕|📊|↩|🗑|🚪)\uFE0F?\s/u;
+async function sweepTabGroups() {
+  if (!chrome.tabGroups || !chrome.tabGroups.query) return 0;
+  const sts = await sweepStates();
+  const now = Date.now();
+  const busy = function (x) { return !!x && (x.status === 'running' || x.status === 'paused'); };
+  const protect = new Set(); const busyTabs = new Set();
+  sts.forEach(function (o) {
+    const x = o.st; if (!x) return;
+    const fresh = (x.status === 'done' || x.status === 'stopped') && x.endedAt && now - x.endedAt < GROUP_SWEEP_GRACE_MS;
+    if (busy(x) || fresh) {
+      if (x.groupId != null) protect.add(x.groupId);
+      if (x.tabId != null) busyTabs.add(x.tabId);
+    }
+  });
+  const owned = (await chrome.storage.local.get(OWNED_GROUPS_KEY))[OWNED_GROUPS_KEY] || [];
+  const ownedIds = owned.map(function (g) { return g.id; });
+  const ownedWins = (await chrome.storage.local.get(OWNED_WIN_KEY))[OWNED_WIN_KEY] || [];
+  let groups = [];
+  try { groups = await chrome.tabGroups.query({}); } catch (e) { return 0; }
+  let n = 0;
+  const removed = [];
+  for (const g of groups) {
+    if (protect.has(g.id)) continue;
+    let tabs = [];
+    try { tabs = await chrome.tabs.query({ groupId: g.id }); } catch (e) { continue; }
+    if (!tabs.length || tabs.some(function (t) { return busyTabs.has(t.id); })) continue;
+    const fbOnly = tabs.every(function (t) { return /^https?:\/\/([a-z0-9-]+\.)*facebook\.com\//i.test(t.url || t.pendingUrl || ''); });
+    const ours = ownedIds.indexOf(g.id) >= 0 || (fbOnly && OUR_TITLE_RE.test(g.title || ''));
+    if (!ours) continue;
+    const ids = tabs.map(function (t) { return t.id; });
+    const rec = sts.find(function (o) { return o.st && o.st.groupId === g.id; });
+    const keep = rec && rec.st.closeOk === false;                     // dừng vì Facebook chặn/cần xác minh: để người dùng xem
+    let winTabs = [];
+    try { winTabs = await chrome.tabs.query({ windowId: tabs[0].windowId }); } catch (e) { /* */ }
+    const wouldEmpty = winTabs.length <= ids.length && ownedWins.indexOf(tabs[0].windowId) < 0;  // không đóng cửa sổ của người dùng
+    try {
+      if (keep || wouldEmpty || !fbOnly) await chrome.tabs.ungroup(ids);
+      else { await chrome.tabs.remove(ids); removed.push.apply(removed, ids); }
+      n++;
+      diag('groupsweep', { groupId: g.id, title: g.title, tabs: ids.length, closed: !(keep || wouldEmpty || !fbOnly) });
+    } catch (e) { diag('groupsweep.error', { groupId: g.id, error: String(e && e.message || e) }); }
+  }
+  // gỡ id đã cũ khỏi trạng thái để sự kiện đóng tab không bị hiểu nhầm
+  const clr = function (x) {
+    if (busy(x)) return false;
+    let ch = false;
+    if (x.groupId != null && groups.some(function (g) { return g.id === x.groupId && !protect.has(g.id); })) { x.groupId = null; ch = true; }
+    if (x.tabId != null && removed.indexOf(x.tabId) >= 0) { x.tabId = null; ch = true; }
+    if (!ch) return false;
+  };
+  if (n) {
+    await update(clr);
+    if (typeof fUpdate === 'function') await fUpdate(clr);
+    if (typeof frUpdate === 'function') await frUpdate(clr);
+    if (typeof ffUpdate === 'function') await ffUpdate(clr);
+  }
+  // danh sách nhóm đã ghi nhận chỉ giữ nhóm còn tồn tại
+  let live = groups.map(function (g) { return g.id; });
+  if (n) { try { live = (await chrome.tabGroups.query({})).map(function (g) { return g.id; }); } catch (e) { /* */ } }
+  const ownedLive = owned.filter(function (g) { return live.indexOf(g.id) >= 0; });
+  if (ownedLive.length !== owned.length) await chrome.storage.local.set({ [OWNED_GROUPS_KEY]: ownedLive });
+  // v1.8.4: chỉ hẹn quét định kỳ khi còn việc (lượt đang chạy/tạm dừng/vừa xong hoặc còn nhóm tab của tiện ích) -> rảnh thì tự huỷ
+  const pending = sts.some(function (o) { return busy(o.st) || (o.st && o.st.groupId != null && live.indexOf(o.st.groupId) >= 0); }) || ownedLive.length > 0 || protect.size > 0;
+  if (pending) armGroupSweep(); else disarmGroupSweep();
+  return n;
+}
+let sweepArmed = null;   // null: chưa biết (worker vừa thức) -> lần đầu luôn đặt/huỷ thật
+function armGroupSweep() {
+  if (sweepArmed === true || !chrome.alarms) return;
+  sweepArmed = true;
+  try { chrome.alarms.create(ALARM_GROUP_SWEEP, { periodInMinutes: 1 }); } catch (e) { /* */ }
+}
+function disarmGroupSweep() {
+  if (sweepArmed === false || !chrome.alarms) return;
+  sweepArmed = false;
+  try { chrome.alarms.clear(ALARM_GROUP_SWEEP); } catch (e) { /* */ }
+}
+if (chrome.alarms) {
+  chrome.alarms.onAlarm.addListener(function (a) { if (a.name === ALARM_GROUP_SWEEP) sweepTabGroups().catch(function () {}); });
+}
+const RUN_STATE_KEYS = ['runState', 'finderState', 'friendState', 'ffRun'];
+chrome.storage.onChanged.addListener(function (ch, area) {
+  if (area !== 'local') return;
+  let ended = false; let started = false;
+  RUN_STATE_KEYS.forEach(function (k) {
+    if (!ch[k]) return;
+    const v = ch[k].newValue, o = ch[k].oldValue;
+    if (!v || typeof v !== 'object') return;
+    if ((v.status === 'done' || v.status === 'stopped') && (!o || o.status !== v.status)) ended = true;
+    if ((v.status === 'running' || v.status === 'paused') && (!o || (o.status !== 'running' && o.status !== 'paused'))) started = true;
+  });
+  if (started) armGroupSweep();
+  if (ended) setTimeout(function () { sweepTabGroups().catch(function () {}); }, GROUP_SWEEP_GRACE_MS + 1000);
+});
+sweepTabGroups().catch(function () {});
+
+// ---------------------------------------------------------------- dọn dẹp dữ liệu (v1.8.4)
+// Chạy khi trình duyệt khởi động / cập nhật tiện ích / worker thức dậy (tối đa 1 lần mỗi 20 giờ) và khi bấm "Dọn dẹp".
+// Không chạy khi có lượt đang chạy. Chỉ ghi khoá đã đổi, và chỉ khi khoá đó không bị ghi trong lúc đang dọn.
+const CLEANUP_AT_KEY = 'cleanupAt';
+const IMG_SEEN_KEY = 'imgGcSeen';
+const CLEANUP_EVERY_MS = 20 * 3600e3;
+let cleanupRun = null;
+function anyRunning(sts) { return sts.some(function (o) { return !!o.st && o.st.status === 'running'; }); }
+async function storageBytes() {
+  try { if (chrome.storage.local.getBytesInUse) return await chrome.storage.local.getBytesInUse(null); } catch (e) { /* */ }
+  try { const all = await chrome.storage.local.get(null); return JSON.stringify(all || {}).length; } catch (e) { return null; }
+}
+/** Xoá ảnh trong IndexedDB không còn bài mẫu / bài theo ngày / lượt đang chạy nào dùng. deep: đọc cả thời điểm tạo ảnh (bấm tay). */
+async function gcImages(data, deep) {
+  const DB = self.FBGPDB;
+  if (!DB || typeof indexedDB === 'undefined' || !indexedDB) return { removed: 0 };
+  let recs;
+  try { recs = deep ? (await DB.getAllImages()).map(function (r) { return { id: r.id, createdAt: r.createdAt }; }) : await DB.getAllIds(); }
+  catch (e) { return { removed: 0, error: String(e && e.message || e) }; }
+  const fresh = await chrome.storage.local.get(['templates', 'dailyPosts', STATE_KEY, IMG_SEEN_KEY]);   // đọc lại ngay trước khi xoá
+  const g = CL.imageGc(recs, CL.imageRefs(fresh), fresh[IMG_SEEN_KEY] || data[IMG_SEEN_KEY], Date.now());
+  if (g.del.length) { try { await DB.deleteImages(g.del); } catch (e) { return { removed: 0, error: String(e && e.message || e) }; } }
+  if (Object.keys(g.seen).length || fresh[IMG_SEEN_KEY]) await chrome.storage.local.set({ [IMG_SEEN_KEY]: g.seen });
+  return { removed: g.del.length };
+}
+/** Bỏ cửa sổ đã đóng khỏi danh sách cửa sổ do tiện ích tạo. */
+async function pruneOwnedWindows() {
+  const list = (await chrome.storage.local.get(OWNED_WIN_KEY))[OWNED_WIN_KEY] || [];
+  const keep = [];
+  for (const w of list) { if (await windowExists(w)) keep.push(w); }
+  if (keep.length !== list.length) await chrome.storage.local.set({ [OWNED_WIN_KEY]: keep });
+  return list.length - keep.length;
+}
+function runCleanup(reason, opts) {
+  if (cleanupRun) return cleanupRun;
+  opts = opts || {};
+  cleanupRun = (async function () {
+    const sts = await sweepStates();
+    if (anyRunning(sts) && !opts.force) return { skipped: 'running' };
+    const before = await storageBytes();
+    await diagQueue;
+    const snap = await chrome.storage.local.get(null);
+    const data = CL.clone(snap);
+    const res = CL.prune(data, Date.now(), { C: C, AI: AI });
+    // lượt chạy: sửa trong khoá của từng loại (không ghi đè lượt mới bắt đầu)
+    const runUpd = { runState: update, finderState: typeof fUpdate === 'function' ? fUpdate : null,
+      friendState: typeof frUpdate === 'function' ? frUpdate : null, ffRun: typeof ffUpdate === 'function' ? ffUpdate : null };
+    // nhật ký chẩn đoán: cắt trong hàng đợi ghi của nó
+    if ('diagLog' in res.set) {
+      delete res.set.diagLog;
+      diagQueue = diagQueue.then(async function () {
+        const p = CL.pruneDiag((await chrome.storage.local.get(DIAG_KEY))[DIAG_KEY], Date.now());
+        if (p.ch) await chrome.storage.local.set({ [DIAG_KEY]: p.v });
+      }).catch(function () {});
+      await diagQueue;
+    }
+    for (const k of Object.keys(runUpd)) {
+      if (!(k in res.set)) continue;
+      delete res.set[k];
+      if (runUpd[k]) await runUpd[k](function (st) { if (!CL.slimRun(st)) return false; });
+    }
+    // dữ liệu khác: chỉ ghi khi giá trị không đổi kể từ lúc đọc (tránh ghi đè nhật ký vừa ghi thêm)
+    const keys = Object.keys(res.set).concat(res.remove);
+    const now2 = keys.length ? await chrome.storage.local.get(keys) : {};
+    const upd = {}; const rm = [];
+    Object.keys(res.set).forEach(function (k) { if (JSON.stringify(now2[k]) === JSON.stringify(snap[k])) upd[k] = res.set[k]; });
+    res.remove.forEach(function (k) { if (JSON.stringify(now2[k]) === JSON.stringify(snap[k])) rm.push(k); });
+    upd[CLEANUP_AT_KEY] = Date.now();
+    await chrome.storage.local.set(upd);
+    for (const k of rm) { try { await chrome.storage.local.remove(k); } catch (e) { /* */ } }
+    if (res.removedImageIds.length && self.FBGPDB && typeof indexedDB !== 'undefined' && indexedDB) {
+      try { await self.FBGPDB.deleteImages(res.removedImageIds); } catch (e) { /* */ }
+    }
+    const img = await gcImages(data, !!opts.deep);
+    const wins = await pruneOwnedWindows();
+    await sweepTabGroups().catch(function () {});
+    const after = await storageBytes();
+    const out = { reason: reason, before: before, after: after, keys: Object.keys(upd).filter(function (k) { return k !== CLEANUP_AT_KEY; }).concat(rm), images: img.removed, windows: wins };
+    diag('cleanup', out);
+    return out;
+  })().finally(function () { cleanupRun = null; });
+  return cleanupRun;
+}
+async function maybeCleanup(reason) {
+  try {
+    const at = (await chrome.storage.local.get(CLEANUP_AT_KEY))[CLEANUP_AT_KEY] || 0;
+    if (Date.now() - at < CLEANUP_EVERY_MS) return null;
+    return await runCleanup(reason);
+  } catch (e) { console.warn('[FBGP] cleanup', e); return null; }
+}
+chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
+  if (!msg || msg.type !== 'FBGP_CLEANUP') return;
+  runCleanup('manual', { deep: true }).then(
+    function (r) { sendResponse({ ok: true, result: r }); },
+    function (e) { sendResponse({ ok: false, error: e && e.message ? e.message : String(e) }); });
+  return true;
+});
+if (chrome.runtime.onInstalled) chrome.runtime.onInstalled.addListener(function () { runCleanup('installed').catch(function () {}); });
+if (chrome.runtime.onStartup) chrome.runtime.onStartup.addListener(function () { setTimeout(function () { maybeCleanup('startup'); }, 5000); });
+setTimeout(function () { maybeCleanup('wake'); }, 3000);
+
+// Bản BĐS: lịch tự đăng hằng ngày (dùng startCampaign/getState/resumeCampaign ở trên) – nạp sau cùng
 importScripts('bds-scheduler.js');

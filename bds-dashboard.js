@@ -1,10 +1,14 @@
 /* Bản BĐS: mục "Tin BĐS" – lấy tin/bài từ nhadathd.com, xử lý ảnh (đóng dấu tên miền, thẻ QR)
- * và tạo "Bài viết mẫu" để dùng ở mục Chiến dịch đăng. Không sửa dữ liệu nào trên web (chỉ GET). */
+ * và tạo "Bài viết mẫu" để dùng ở mục Chiến dịch đăng. Không sửa dữ liệu nào trên web (chỉ GET).
+ * Tiến trình (tải tin, tạo bài, lượt tự đăng đang chuẩn bị) hiện ở thanh tiến trình đáy (ui-common.js) như các mục khác. */
 (function () {
   'use strict';
   const C = window.FBGPCommon;
   const DB = window.FBGPDB;
   const B = window.FBGPBds;
+  const BS = window.FBGPBdsSched;
+  const BST = window.FBGPBdsStore;
+  const UI = window.FBGPUI || null;
   const $ = function (s, r) { return (r || document).querySelector(s); };
   const $$ = function (s, r) { return Array.from((r || document).querySelectorAll(s)); };
 
@@ -25,6 +29,7 @@
     el.style.color = isErr ? 'var(--err)' : '';
   }
   function toast(msg, isErr) {
+    if (UI && UI.toast) { UI.toast(msg, isErr); return; }
     const t = $('#toast');
     if (!t) return;
     t.textContent = msg;
@@ -55,11 +60,12 @@
     CHECKS.forEach(function (f) { p[f[1]] = $('#' + f[0]).checked; });
     p.maxImages = Math.min(9, Math.max(1, parseInt(p.maxImages, 10) || 9));
     try {
-      const u = new URL(p.siteUrl || B.DEFAULT_PROFILE.siteUrl);
-      if (u.protocol !== 'https:') throw new Error('cần https');
+      const raw = String(p.siteUrl || B.DEFAULT_PROFILE.siteUrl).trim();
+      const u = new URL(/^[a-z]+:\/\//i.test(raw) ? raw : 'https://' + raw);
+      if (u.protocol !== 'https:' || !/\./.test(u.hostname)) throw new Error('cần https');
       p.siteUrl = u.origin;
-    } catch (e) { toast('Địa chỉ web không hợp lệ (cần dạng https://nhadathd.com)', true); return; }
-    st.profile = p;
+    } catch (e) { toast('Địa chỉ web không hợp lệ (ví dụ: nhadathd.com)', true); return; }
+    st.profile = BST ? BST.normalizeProfile(p) : p;
     await chrome.storage.local.set({ [PROFILE_KEY]: p });
     fillSettings();
     renderQrIntro();
@@ -79,6 +85,8 @@
     st.busy = true;
     $('#bdsLoad').disabled = true;
     status('Đang tải…');
+    if (UI) UI.task('bds-load', { label: 'Đang tải ' + (st.kind === 'listing' ? 'tin rao' : 'bài viết') + ' từ ' + B.siteHost(st.profile.siteUrl) + '…' });
+    let failed = '';
     try {
       const q = $('#bdsSearch').value.trim();
       const qs = '?page=' + page + '&limit=' + PAGE_SIZE + (q ? '&search=' + encodeURIComponent(q) : '');
@@ -96,10 +104,12 @@
       st.page = page;
       render();
     } catch (e) {
-      status('Không tải được: ' + e.message + '. Kiểm tra mạng và địa chỉ web ở phần Cài đặt bài BĐS.', true);
+      failed = e.message;
+      status('Không tải được: ' + e.message + '. Kiểm tra mạng và địa chỉ web ở phần “Thông tin trên bài đăng”.', true);
     } finally {
       st.busy = false;
       $('#bdsLoad').disabled = false;
+      if (UI) UI.endTask('bds-load', failed ? 'Không tải được tin' : '', !!failed);
     }
   }
 
@@ -157,9 +167,16 @@
     if (!it) return;
     const prog = $('[data-bds-prog="' + idx + '"]');
     $$('[data-bds-make]').forEach(function (b) { b.disabled = true; });
+    const label = 'Tạo bài mẫu: ' + B.safe(it.title).slice(0, 50);
+    if (UI) UI.task('bds-make', { label: label, detail: 'Đang chuẩn bị…' });
+    let ok = false;
     try {
       const r = await window.FBGPBdsBuild.buildTemplate({ kind: st.kind, item: it, profile: st.profile,
-        onProgress: function (t) { if (prog) prog.textContent = t; } });
+        onProgress: function (t, done, total) {
+          if (prog) prog.textContent = t;
+          if (UI && t) UI.task('bds-make', { label: label, detail: t, done: done, total: total });
+        } });
+      ok = true;
       st.made = (await chrome.storage.local.get(MADE_KEY))[MADE_KEY] || {};
       render();
       showDone(r.tpl, r.nImages, r.failed);
@@ -168,6 +185,7 @@
       toast('Không tạo được bài mẫu: ' + e.message, true);
     } finally {
       $$('[data-bds-make]').forEach(function (b) { b.disabled = false; });
+      if (UI) UI.endTask('bds-make', ok ? 'Đã tạo bài mẫu' : 'Không tạo được bài mẫu', !ok);
     }
   }
 
@@ -195,26 +213,22 @@
   }
 
   // ------------------------------------------------------------ tự đăng hằng ngày
-  const DEF_WINDOWS = [
-    { name: 'Sáng sớm', from: '06:45', to: '08:15', on: true },
-    { name: 'Trưa', from: '11:15', to: '12:45', on: true },
-    { name: 'Chiều', from: '16:45', to: '17:45', on: false },
-    { name: 'Tối', from: '19:30', to: '21:30', on: true },
-    { name: 'Khuya', from: '21:30', to: '22:30', on: false }
-  ];
-  const DEF_SCHED = { enabled: false, windows: DEF_WINDOWS, perDay: 2, listIds: [], maxGroups: 15, delayMin: 60, delayMax: 150 };
-  const sc = { sched: null, plan: null, log: [], posted: {}, lists: [] };
+  const sc = { sched: null, plan: null, log: [], posted: {}, lists: [], hours: null, cap: null };
   const SLOT_LABEL = { planned: ['Sẽ đăng', ''], starting: ['Đang chuẩn bị…', 'warn'], started: ['Đã đăng', 'ok'],
     skipped: ['Bỏ qua', 'warn'], missed: ['Lỡ giờ', 'err'], error: ['Lỗi', 'err'] };
 
-  function guessName(from) {
-    const h = parseInt(from, 10);
-    return h < 10 ? 'Sáng' : h < 14 ? 'Trưa' : h < 18 ? 'Chiều' : h < 21 ? 'Tối' : 'Khuya';
-  }
-  function hhmm(v) {
-    const m = /^(\d{1,2})[:h.](\d{2})$/.exec(String(v || '').trim());
-    if (!m || +m[1] > 23 || +m[2] > 59) return null;
-    return (m[1].length < 2 ? '0' : '') + m[1] + ':' + m[2];
+  const guessName = BS.guessName;
+  const hhmm = BS.hhmm;
+  /** Giờ hoạt động và giới hạn bài/ngày của mục "Tốc độ & an toàn" (null: chưa có cài đặt / không giới hạn). */
+  function readPacing(pacing) {
+    const P = window.FBGPPacing;
+    sc.cap = null;
+    if (!P || !pacing) return null;
+    try {
+      const e = P.effective(pacing, Date.now());
+      sc.cap = e.caps && e.caps.post ? { n: e.caps.post, label: e.label } : null;
+      return e.hoursOn && e.hours ? { start: e.hours.start, end: e.hours.end } : null;
+    } catch (e) { return null; }
   }
   function bg(type, extra) {
     return new Promise(function (resolve, reject) {
@@ -236,8 +250,8 @@
     $('#autoState').textContent = s.enabled ? 'ĐANG BẬT' : 'ĐANG TẮT';
     $('#autoPerDay').value = String(s.perDay);
     if (document.activeElement !== $('#autoMaxGroups')) $('#autoMaxGroups').value = s.maxGroups;
-    if (document.activeElement !== $('#autoDelayMin')) $('#autoDelayMin').value = s.delayMin;
-    if (document.activeElement !== $('#autoDelayMax')) $('#autoDelayMax').value = s.delayMax;
+    const nb = $('#navBdsBadge');
+    if (nb) nb.classList.toggle('hidden', !s.enabled);
 
     $('#autoLists').innerHTML = sc.lists.length ? sc.lists.map(function (l) {
       const on = s.listIds.indexOf(l.id) >= 0;
@@ -249,6 +263,14 @@
       return '<button type="button" class="chip" data-win="' + i + '" aria-pressed="' + !!w.on + '">' +
         '<span class="chip-name">' + esc(w.name || guessName(w.from)) + '</span><span class="chip-sub">' + esc(w.from) + ' – ' + esc(w.to) + '</span></button>';
     }).join('');
+    // khung giờ nằm ngoài "Giờ hoạt động" của mục Tốc độ & an toàn -> chỉ đăng phần nằm trong
+    const out = sc.hours ? BS.outsideHours(s.windows.filter(function (w) { return w.on; }), sc.hours) : [];
+    const hw = $('#autoHoursWarn');
+    if (hw) {
+      hw.classList.toggle('hidden', !out.length);
+      hw.textContent = out.length ? '⚠ Giờ hoạt động ở mục “Tốc độ & an toàn” là ' + sc.hours.start + '–' + sc.hours.end + ': ' +
+        out.map(function (w) { return (w.name || w.from) + (w.none ? ' (không đăng)' : ' (chỉ phần trong giờ)'); }).join(', ') + '.' : '';
+    }
 
     if (!$('#autoWinEdit').contains(document.activeElement)) {
       $('#autoWinEdit').innerHTML = s.windows.map(function (w, i) {
@@ -275,8 +297,13 @@
     else if (!plan) msg = 'Đang xếp giờ đăng hôm nay…';
     else {
       const next = plan.slots.find(function (x) { return x.status === 'planned'; });
-      if (next) msg = 'Lượt tới: ' + next.time + ' hôm nay · đăng 1 tin vào tối đa ' + s.maxGroups + ' nhóm.';
+      if (next) msg = 'Lượt tới: ' + next.time + ' hôm nay · đăng 1 tin vào tối đa ' + s.maxGroups + ' nhóm.' + (next.note ? ' ' + next.note + '.' : '');
       else msg = 'Hôm nay không còn lượt nào. Ngày mai tiện ích tự chọn giờ mới.';
+    }
+    if (s.enabled && sc.cap && s.perDay * s.maxGroups > sc.cap.n) {
+      msg += ' ⚠ ' + s.perDay + ' tin × ' + s.maxGroups + ' nhóm vượt giới hạn ' + sc.cap.n + ' bài/ngày của chế độ “' + sc.cap.label +
+        '” (mục Tốc độ & an toàn) – phần vượt sẽ không được đăng.';
+      warn = true;
     }
     st.textContent = msg;
     st.classList.toggle('warn', warn);
@@ -305,11 +332,10 @@
     saveTimer = setTimeout(saveAuto, ms == null ? 400 : ms);
   }
   async function saveAuto() {
+    saveTimer = null;
     const s = sc.sched;
     s.perDay = Math.min(5, Math.max(1, parseInt($('#autoPerDay').value, 10) || 1));
     s.maxGroups = Math.min(50, Math.max(1, parseInt($('#autoMaxGroups').value, 10) || 15));
-    s.delayMin = Math.max(30, parseInt($('#autoDelayMin').value, 10) || 60);
-    s.delayMax = Math.max(s.delayMin, parseInt($('#autoDelayMax').value, 10) || 150);
     try {
       await bg('BDS_SCHED_SAVE', { schedule: s });
       const el = $('#autoSaved');
@@ -320,9 +346,10 @@
   }
 
   async function loadAuto() {
-    const d = await chrome.storage.local.get(['bdsSchedule', 'bdsDayPlan', 'bdsSchedLog', 'bdsPosted', 'groupLists']);
-    sc.sched = Object.assign({}, DEF_SCHED, d.bdsSchedule || {});
-    sc.sched.windows = (sc.sched.windows || DEF_WINDOWS).map(function (w) { return Object.assign({ name: guessName(w.from) }, w); });
+    const d = await chrome.storage.local.get(['bdsSchedule', 'bdsDayPlan', 'bdsSchedLog', 'bdsPosted', 'groupLists', 'pacing', 'bdsTask']);
+    sc.sched = BS.normalizeSchedule(d.bdsSchedule).schedule;
+    sc.hours = readPacing(d.pacing);
+    showTask(d.bdsTask);
     sc.plan = d.bdsDayPlan || null;
     sc.log = d.bdsSchedLog || [];
     sc.posted = d.bdsPosted || {};
@@ -358,9 +385,9 @@
       renderAuto(); saveSoon();
     });
     $('#autoPerDay').addEventListener('change', function () { saveSoon(0); });
-    ['#autoMaxGroups', '#autoDelayMin', '#autoDelayMax'].forEach(function (sel) {
-      $(sel).addEventListener('change', function () { saveSoon(0); });
-    });
+    $('#autoMaxGroups').addEventListener('change', function () { saveSoon(0); });
+    const gp = $('#autoGoPacing');
+    if (gp) gp.addEventListener('click', function () { document.dispatchEvent(new CustomEvent('fbgp:goto', { detail: 'pacing' })); });
     // sửa giờ từng khung (nâng cao)
     $('#autoWinEdit').addEventListener('change', function (e) {
       const t = e.target;
@@ -396,8 +423,10 @@
       if (!sc.sched.listIds.length) { toast('Chọn danh sách nhóm ở bước 2 trước', true); return; }
       if (!confirm('Đăng ngay 1 tin mới nhất chưa đăng vào các nhóm đã chọn (chế độ Tự động)?')) return;
       const b = $('#autoRunNow');
+      const go = async function () { const r = await bg('BDS_RUN_NOW'); toast(r.msg, !!r.skipped); };
+      if (UI) { await UI.withLoading(b, go, { label: 'Đang lấy tin và tạo bài…', short: 'Đang chuẩn bị…', dock: false, errPrefix: 'Không chạy được: ' }); return; }
       b.disabled = true;
-      try { const r = await bg('BDS_RUN_NOW'); toast(r.msg, !!r.skipped); }
+      try { await go(); }
       catch (e) { toast('Không chạy được: ' + e.message, true); }
       finally { b.disabled = false; }
     });
@@ -412,10 +441,30 @@
       if (ch.bdsSchedLog) sc.log = ch.bdsSchedLog.newValue || [];
       if (ch.bdsPosted) { sc.posted = ch.bdsPosted.newValue || {}; render(); }
       if (ch.groupLists) { sc.lists = ch.groupLists.newValue || []; renderAuto(); }
+      if (ch.pacing) { sc.hours = readPacing(ch.pacing.newValue); renderAuto(); }
+      if (ch.bdsTask) showTask(ch.bdsTask.newValue);
+      if (ch.bdsSchedule && ch.bdsSchedule.newValue && JSON.stringify(ch.bdsSchedule.newValue) !== JSON.stringify(sc.sched) && !saveTimer) {
+        sc.sched = BS.normalizeSchedule(ch.bdsSchedule.newValue).schedule; renderAuto();   // nhập sao lưu / tab khác
+      }
       if (ch.bdsDayPlan || ch.bdsSchedLog || ch.bdsPosted) renderAutoStatus();
     });
     setInterval(renderAutoStatus, 60000);
     return loadAuto();
+  }
+
+  /** Tiến trình chuẩn bị lượt tự đăng (service worker ghi bdsTask) -> một hàng ở thanh tiến trình đáy. */
+  let taskShown = false;
+  function showTask(t) {
+    if (!UI) return;
+    if (!t) { if (taskShown) { UI.endTask('bds-auto'); taskShown = false; } return; }
+    if (t.end) {
+      if (!taskShown) UI.task('bds-auto', { label: t.label || 'Tự đăng BĐS' });
+      UI.endTask('bds-auto', t.end, !!t.err); taskShown = false;
+      return;
+    }
+    if (Date.now() - (t.at || 0) > 10 * 60000) return;   // bản ghi cũ còn sót (worker bị tắt giữa chừng)
+    UI.task('bds-auto', { label: t.label || 'Tự đăng BĐS', detail: t.detail || '', done: t.done, total: t.total });
+    taskShown = true;
   }
 
   // ------------------------------------------------------------ QR giới thiệu web
@@ -467,10 +516,18 @@
       if (b) makeTemplate(Number(b.dataset.bdsMake));
     });
     render();
+    // Bản BĐS mở sẵn mục Tin BĐS (trừ khi địa chỉ đã chọn mục khác, vd #campaign, hoặc đang có lượt đăng chạy)
+    if (!(location.hash || '').slice(1)) {
+      const rs = (await chrome.storage.local.get('runState')).runState;
+      if (!(rs && (rs.status === 'running' || rs.status === 'paused')) && !(location.hash || '').slice(1)) {
+        document.dispatchEvent(new CustomEvent('fbgp:goto', { detail: 'bds' }));
+      }
+    }
     // tự tải khi mở mục Tin BĐS lần đầu
     let loaded = false;
     const tryLoad = function () { if (!loaded && $('#tab-bds').classList.contains('active')) { loaded = true; load(1); } };
     $$('#nav button').forEach(function (b) { b.addEventListener('click', function () { setTimeout(tryLoad, 0); }); });
+    document.addEventListener('fbgp:tab', function (e) { if (e.detail === 'bds') setTimeout(tryLoad, 0); });
     setTimeout(tryLoad, 300);
   }
   init().catch(function (e) { status('Lỗi khởi động mục Tin BĐS: ' + e.message, true); });
