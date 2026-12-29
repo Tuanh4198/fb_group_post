@@ -320,6 +320,9 @@
   // ============================================================ tải dữ liệu
   const RECENT_MS = (CFG.reloadWarnHours || 24) * 3600e3;
   function warnText(at, what) { return what + ' đã tải lúc ' + C.formatTime(at) + '. Tải lại nhiều lần có thể bị Facebook chặn tính năng. Vẫn tải lại?'; }
+  function schedFriends() {
+    return window.FBGPSched.create({ label: 'Tải lại danh sách bạn bè', msg: { type: 'FF_LOAD_FRIENDS', force: true } });
+  }
   async function loadFriends(force) {
     try { await send('FF_LOAD_FRIENDS', { force: !!force }); toast('Đang tải danh sách bạn bè trong cửa sổ chạy nền…'); }
     catch (err) {
@@ -327,8 +330,12 @@
       toast(err.message, true);
     }
   }
-  $('#ffStart').addEventListener('click', function () { busy(this, function () { return loadFriends(false); }, 'Đang bắt đầu tải bạn bè…'); });
+  $('#ffStart').addEventListener('click', function () {
+    if (window.FBGPSched && window.FBGPSched.take()) { schedFriends(); return; }
+    busy(this, function () { return loadFriends(false); }, 'Đang bắt đầu tải bạn bè…');
+  });
   $('#ffReload').addEventListener('click', function () {
+    if (window.FBGPSched && window.FBGPSched.take()) { schedFriends(); return; }
     const at = U.data && U.data.friendsAt;
     if (at && Date.now() - at < RECENT_MS) { if (!confirm(warnText(at, 'Danh sách bạn bè'))) return; return busy(this, function () { return loadFriends(true); }, 'Đang bắt đầu tải bạn bè…'); }
     busy(this, function () { return loadFriends(false); }, 'Đang bắt đầu tải bạn bè…');
@@ -404,6 +411,12 @@
       renderResult();
     } catch (err) { toast(err.message, true); }
   }
+  $('#ffGoSch').addEventListener('click', function () {
+    const ids = U.goIds.slice();
+    $('#ffGoDlg').close();
+    if (!window.FBGPSched || !ids.length) return;
+    window.FBGPSched.create({ label: 'Hủy kết bạn ' + ids.length + ' người', msg: { type: 'FF_UNFRIEND_START', ids: ids } });
+  });
   $('#ffGoDry').addEventListener('click', function () { const b = this; busy(b, function () { return startUnfriend(true); }, 'Đang bắt đầu chạy thử…'); });
   $('#ffGoOk').addEventListener('click', function () { const b = this; busy(b, function () { return startUnfriend(false); }, 'Đang bắt đầu huỷ kết bạn…'); });
   $$('[data-ff-close]').forEach(function (b) { b.addEventListener('click', function () { b.closest('dialog').close(); }); });

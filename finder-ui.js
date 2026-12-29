@@ -270,11 +270,17 @@
   });
   $('#fcSearch').addEventListener('click', function () {
     const __b = this;
+    const sch = !!(window.FBGPSched && window.FBGPSched.take());   // bấm nút đồng hồ: hẹn giờ thay vì chạy ngay
     busy(__b, async function () {
     const c = await saveCluster();
     if (!c) return;
-    if (await postingActive()) { toast('Đang có chiến dịch đăng bài chạy – hãy dừng nó trước', true); return; }
     const mode = modeVals();
+    if (sch) {
+      window.FBGPSched.create({ label: (mode.autoJoin ? 'Tìm & tham gia luôn' : 'Tìm & đề xuất') + ' – cụm “' + c.name + '” (' + c.keywords.length + ' từ khoá)',
+        msg: { type: 'FINDER_SEARCH', clusterId: c.id, autoJoin: mode.autoJoin, autoJoinMax: mode.autoJoinMax } });
+      return;
+    }
+    if (await postingActive()) { toast('Đang có chiến dịch đăng bài chạy – hãy dừng nó trước', true); return; }
     try {
       await send('FINDER_SEARCH', { clusterId: c.id, autoJoin: mode.autoJoin, autoJoinMax: mode.autoJoinMax });
       toast('Đang tìm nhóm cho ' + c.keywords.length + ' từ khoá trong cửa sổ chạy nền' + (mode.autoJoin ? ' – xong sẽ tự tham gia các nhóm đạt yêu cầu' : ' – xong sẽ hiện danh sách đề xuất'));
@@ -524,10 +530,16 @@
   });
   $('#fdJoin').addEventListener('click', function () {
     const __b = this;
+    const sch = !!(window.FBGPSched && window.FBGPSched.take());
     busy(__b, async function () {
     const c = U.viewId ? cluster(U.viewId) : null;
     const items = selected().filter(function (r) { return r.state !== 'joined' && r.state !== 'pending'; });
-    if (!c || !items.length) return;
+    if (!c || !items.length) { if (sch) toast('Hãy chọn nhóm cần tham gia trước', true); return; }
+    if (sch) {
+      window.FBGPSched.create({ label: 'Tham gia ' + items.length + ' nhóm – cụm “' + c.name + '”',
+        msg: { type: 'FINDER_JOIN', clusterId: c.id, groups: items.map(function (x) { return { url: x.url, name: x.name }; }) } });
+      return;
+    }
     if (await postingActive()) { toast('Đang có chiến dịch đăng bài chạy – hãy dừng nó trước', true); return; }
     const used = F.joinsToday(U.joinLog, Date.now());
     const cap = Number(U.settings.dailyCap) || 15;

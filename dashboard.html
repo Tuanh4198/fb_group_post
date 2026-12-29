@@ -85,6 +85,7 @@
       <div class="nav-sec" role="presentation">Khách hàng</div>
       <button data-tab="leads"><svg class="i" aria-hidden="true"><use href="#i-spark"/></svg><span>Ứng viên</span> <span class="nav-badge hidden" data-tl-badge="leads" title="Đang chạy">●</span></button>
       <div class="nav-sep" role="presentation"></div>
+      <button data-tab="schedule"><svg class="i" aria-hidden="true"><use href="#i-cal"/></svg><span>Lịch chạy</span> <span id="navSchedBadge" class="nav-count hidden" title="Số lịch đang bật"></span></button>
       <button data-tab="pacing"><svg class="i" aria-hidden="true"><use href="#i-gauge"/></svg><span>Tốc độ &amp; an toàn</span></button>
       <button data-tab="ai"><svg class="i" aria-hidden="true"><use href="#i-spark"/></svg><span>Cài đặt AI</span></button>
       <button data-tab="backup"><svg class="i" aria-hidden="true"><use href="#i-box"/></svg><span>Sao lưu</span></button>
@@ -1150,6 +1151,29 @@
     </section>
 
     <!-- =========================== TỐC ĐỘ & AN TOÀN =========================== -->
+    <!-- =========================== LỊCH CHẠY (v1.9.0) =========================== -->
+    <section id="tab-schedule" class="tab">
+      <header class="page-head">
+        <div class="page-title">
+          <h1>Lịch chạy</h1>
+          <p class="page-sub">Các lượt đã hẹn giờ. Tạo lịch bằng nút <svg class="i sch-inline" aria-hidden="true"><use href="#i-clock"/></svg> cạnh nút bắt đầu ở từng mục.</p>
+        </div>
+        <span id="schNextUp" class="sch-nextup"></span>
+      </header>
+      <div class="sch-tip" id="schTip">
+        <svg class="i" aria-hidden="true"><use href="#i-alert"/></svg>
+        <div><b>Để máy và Chrome luôn mở; máy sẽ không ngủ khi có lịch.</b>
+          <details class="sch-more"><summary>Muốn đóng hết cửa sổ Chrome mà lịch vẫn chạy?</summary>
+            <p>Vào Cài đặt Chrome › <b>Hệ thống</b>, bật <b>“Tiếp tục chạy các ứng dụng nền khi đóng Google Chrome”</b>. Khi đó Chrome vẫn chạy ở khay hệ thống (góc dưới phải màn hình), tới giờ tiện ích tự mở cửa sổ chạy nền. Đừng bấm “Thoát” Chrome và đừng tắt máy.</p>
+            <button type="button" id="schOpenSettings" class="btn small"><svg class="i" aria-hidden="true"><use href="#i-ext"/></svg>Mở cài đặt Hệ thống</button>
+          </details>
+        </div>
+      </div>
+      <div class="card sch-card">
+        <div id="schList" class="sch-list"></div>
+      </div>
+    </section>
+
     <section id="tab-pacing" class="tab">
       <header class="page-head">
         <div class="page-title">
@@ -1371,6 +1395,7 @@
     <footer class="modal-foot">
       <button type="button" class="btn ghost" data-tl-close>Đóng</button>
       <button type="button" class="btn" id="tlGoDry"><svg class="i" aria-hidden="true"><use href="#i-flask"/></svg>Chạy thử</button>
+      <button type="button" class="btn" id="tlGoSch" title="Hẹn giờ chạy thay vì chạy ngay"><svg class="i" aria-hidden="true"><use href="#i-clock"/></svg>Hẹn giờ</button>
       <button type="button" class="btn danger" id="tlGoOk"></button>
     </footer>
   </dialog>
@@ -1399,6 +1424,7 @@
     <footer class="modal-foot">
       <button type="button" class="btn ghost" data-ff-close>Đóng</button>
       <button type="button" class="btn" id="ffGoDry"><svg class="i" aria-hidden="true"><use href="#i-flask"/></svg>Chạy thử</button>
+      <button type="button" class="btn" id="ffGoSch" title="Hẹn giờ chạy thay vì chạy ngay"><svg class="i" aria-hidden="true"><use href="#i-clock"/></svg>Hẹn giờ</button>
       <button type="button" class="btn danger" id="ffGoOk">Hủy kết bạn</button>
     </footer>
   </dialog>
@@ -1420,7 +1446,8 @@
     </div>
     <footer class="modal-foot">
       <button type="button" class="btn" data-fr-close>Huỷ</button>
-      <button type="button" class="btn primary" id="frGoOk">Bắt đầu</button>
+      <button type="button" class="btn" id="frGoSch" title="Hẹn giờ chạy thay vì chạy ngay"><svg class="i" aria-hidden="true"><use href="#i-clock"/></svg>Hẹn giờ</button>
+      <button type="button" class="btn primary" id="frGoOk">Chạy ngay</button>
     </footer>
   </dialog>
   <dialog id="frWbDlg" class="modal fr-modal" aria-labelledby="frWbTitle">
@@ -1456,6 +1483,39 @@
   </dialog>
 
   <!-- thanh trạng thái cố định ở đáy: MỌI tiến trình & thao tác đang chạy -->
+  <!-- =========================== HẸN GIỜ CHẠY =========================== -->
+  <dialog id="schDlg" class="modal sch-modal" aria-labelledby="schTitle">
+    <header class="modal-head">
+      <div class="modal-title-row"><h2 id="schTitle" class="modal-title">Hẹn giờ chạy</h2></div>
+      <button type="button" class="icon-btn" data-sch-close aria-label="Đóng" title="Đóng"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button>
+    </header>
+    <div class="modal-body sch-form">
+      <p id="schWhat" class="sch-what"></p>
+      <label>Tên lịch <input id="schLabel" type="text" maxlength="120"></label>
+      <div class="seg sch-seg" role="group" aria-label="Lặp lại">
+        <button type="button" class="seg-btn" data-sch-type="once">Một lần</button>
+        <button type="button" class="seg-btn" data-sch-type="daily">Hằng ngày</button>
+        <button type="button" class="seg-btn" data-sch-type="interval">Lặp mỗi N giờ</button>
+      </div>
+      <div class="sch-row" data-sch-for="once interval">
+        <label><span data-sch-for="once">Ngày</span><span data-sch-for="interval">Bắt đầu ngày</span> <input type="date" id="schDate"></label>
+        <label>Giờ <input type="time" id="schTime"></label>
+        <label data-sch-for="interval">Lặp mỗi <span class="sch-unit"><input type="number" id="schEvery" min="1" max="24" value="6"> giờ</span></label>
+      </div>
+      <div class="sch-row" data-sch-for="daily">
+        <label>Giờ <input type="time" id="schDailyTime"></label>
+        <div class="sch-days-wrap"><span class="sch-lbl">Các ngày</span><div id="schDays" class="sch-days" role="group" aria-label="Các ngày trong tuần"></div></div>
+      </div>
+      <p id="schNext" class="sch-next" aria-live="polite"></p>
+      <p id="schWarn" class="sch-warn hidden"></p>
+      <p class="muted small sch-keep">Để máy và Chrome luôn mở; máy sẽ không ngủ khi có lịch. Tới giờ tiện ích tự mở cửa sổ chạy nền, kể cả khi bảng điều khiển đang đóng.</p>
+    </div>
+    <footer class="modal-foot">
+      <button type="button" class="btn" data-sch-close>Huỷ</button>
+      <button type="button" class="btn primary" id="schSave"><svg class="i" aria-hidden="true"><use href="#i-clock"/></svg>Lưu lịch</button>
+    </footer>
+  </dialog>
+
   <div id="dock" class="dock" role="region" aria-label="Tiến trình">
     <button type="button" id="dockMore" class="dock-more hidden" aria-expanded="false"></button>
     <div id="dockTasks" class="dock-tasks" aria-live="polite"></div>
@@ -1721,6 +1781,8 @@
   <script src="lib/pacing.js"></script>
   <script src="lib/friends.js"></script>
   <script src="ui-common.js"></script>
+  <script src="lib/schedule.js"></script>
+  <script src="schedule-ui.js"></script>
   <script src="dashboard.js"></script>
   <script src="finder-ui.js"></script>
   <script src="pacing-ui.js"></script>

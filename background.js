@@ -410,7 +410,9 @@ async function syncIndicators() {
   const f = typeof getFinder === 'function' ? await getFinder() : null;
   const fr = typeof getFriend === 'function' ? await getFriend() : null;
   const ff = typeof getFF === 'function' ? await getFF() : null;
-  syncKeepAwake({ status: busyRunning(s) || busyRunning(f) || busyRunning(fr) || busyRunning(ff) ? 'running' : 'idle' });
+  // "Lịch chạy" (bg-schedule.js): còn lịch bật -> giữ máy thức để tới giờ chạy được
+  const sch = typeof schedWantAwake === 'function' ? await schedWantAwake() : false;
+  syncKeepAwake({ status: busyRunning(s) || busyRunning(f) || busyRunning(fr) || busyRunning(ff) || sch ? 'running' : 'idle' });
   // "Lọc bạn bè" (bg-ffilter.js): tải dữ liệu / huỷ kết bạn đang chạy hoặc vừa xong
   if (ff && typeof ffIndicatorSync === 'function' && await ffIndicatorSync(ff, s, f, fr)) return;
   // "Kết bạn hàng loạt" (bg-friends.js): lượt đang chạy hoặc vừa xong (chưa gỡ chỉ báo) và không có lượt khác chạy
@@ -1325,6 +1327,8 @@ importScripts('bg-friends.js');
 importScripts('bg-ffilter.js');
 // công cụ v1.7.0: dọn nhóm, theo dõi bài, yêu cầu chờ duyệt, ứng viên, lời mời kết bạn
 importScripts('bg-tools.js');
+// "Lịch chạy" v1.9.0: hẹn giờ cho mọi lượt chạy – nạp sau cùng để gọi được mọi hàm bắt đầu ở trên
+importScripts('bg-schedule.js');
 
 // ---------------------------------------------------------------- dọn nhóm tab của các lượt đã xong (v1.8.3)
 // Chỉ báo nhóm tab chỉ đồng bộ cho MỘT lượt ưu tiên, nên nhóm của lượt khác (kết bạn, tải bạn bè, huỷ kết bạn…)

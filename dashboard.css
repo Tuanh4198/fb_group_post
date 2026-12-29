@@ -1828,3 +1828,85 @@ dialog .toast { bottom: var(--s-6); }
 /* Cài đặt AI: dòng "auto – OmniRoute tự chọn model" */
 .hint.ai-auto { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border: 1px solid var(--ink-line); border-radius: var(--r-sm); background: rgba(122, 167, 255, .06); color: var(--ink-text); }
 .hint.ai-auto .i { width: 16px; height: 16px; flex: none; margin-top: 2px; color: var(--primary); }
+
+/* ---------------------------------------------------------------- Lịch chạy (v1.9.0) */
+/* nút đồng hồ gắn liền bên phải nút bắt đầu */
+.sch-split { display: inline-flex; align-items: stretch; vertical-align: middle; max-width: 100%; }
+.sch-split--big { display: flex; width: 100%; }
+.sch-split--big > .btn:first-child { flex: 1 1 auto; width: auto; min-width: 0; }
+.sch-split > .btn:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.sch-btn { flex: none; padding: 0 9px; margin-left: -1px; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.sch-btn.primary { box-shadow: inset 1px 0 0 rgba(255, 255, 255, .3); }
+.sch-btn .i { width: 16px; height: 16px; margin: 0; }
+.sch-inline { width: 14px; height: 14px; vertical-align: -2px; }
+/* thanh bên: số lịch đang bật */
+#nav .nav-count {
+  margin-left: auto; min-width: 18px; height: 18px; padding: 0 6px; border-radius: var(--r-pill);
+  display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; line-height: 1;
+  background: rgba(122, 167, 255, .18); color: #a9c5ff; font-variant-numeric: tabular-nums;
+}
+#nav .nav-count.hidden { display: none; }
+/* mục Lịch chạy */
+.sch-nextup { font-size: var(--fs-sm); color: var(--text-2); white-space: nowrap; }
+.sch-tip {
+  display: flex; align-items: flex-start; gap: 10px; margin-bottom: var(--s-4); padding: 10px 14px;
+  border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); font-size: var(--fs-sm); color: var(--text-2);
+}
+.sch-tip > .i { flex: none; width: 16px; height: 16px; margin-top: 2px; color: var(--muted); }
+.sch-tip.is-on { border-color: var(--primary-line); background: var(--primary-soft); }
+.sch-tip.is-on > .i { color: var(--primary); }
+.sch-more summary { margin-top: 4px; color: var(--primary-text); font-weight: 600; cursor: pointer; }
+.sch-more p { margin: 6px 0 8px; line-height: 1.5; max-width: 80ch; }
+.card.sch-card { padding: 0; overflow: hidden; }
+.sch-item {
+  display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; align-items: center; gap: var(--s-3);
+  padding: var(--s-3) var(--s-4); border-bottom: 1px solid var(--line);
+}
+.sch-item:last-child { border-bottom: 0; }
+.sch-item.is-off .sch-main, .sch-item.is-off .sch-ico { opacity: .6; }
+.sch-ico { font-size: 18px; line-height: 1; text-align: center; }
+.sch-name { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
+.sch-name b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sch-meta { display: flex; flex-wrap: wrap; gap: 0 6px; margin-top: 2px; font-size: var(--fs-sm); color: var(--text-2); }
+.sch-dot { color: var(--faint); }
+.sch-last { margin-top: 2px; font-size: var(--fs-xs); color: var(--muted); }
+.sch-last.is-ok { color: var(--ok); }
+.sch-last.is-bad { color: var(--err); }
+.sch-last.is-warn { color: var(--warn); }
+.sch-last.is-wait { color: var(--primary-text); }
+.sch-ctl { display: flex; align-items: center; gap: 6px; }
+.sch-switch { position: relative; flex: none; display: inline-block; width: 34px; height: 20px; margin: 0 4px 0 0; cursor: pointer; }
+.sch-switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.sch-switch span { position: absolute; inset: 0; border-radius: var(--r-pill); background: var(--line-strong); transition: background .15s; pointer-events: none; }
+.sch-switch span::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: var(--shadow-1); transition: transform .15s; }
+.sch-switch input:checked + span { background: var(--primary); }
+.sch-switch input:checked + span::after { transform: translateX(14px); }
+.sch-switch input:focus-visible + span { box-shadow: var(--ring); }
+@media (max-width: 720px) {
+  .sch-item { grid-template-columns: 22px minmax(0, 1fr); }
+  .sch-ctl { grid-column: 2; }
+}
+/* hộp Hẹn giờ chạy */
+.modal.sch-modal { width: min(520px, calc(100vw - 24px)); }
+.sch-form { display: flex; flex-direction: column; gap: var(--s-3); }
+.sch-form label { margin: 0; }
+.sch-what { display: flex; align-items: center; gap: var(--s-2); margin: 0; font-size: var(--fs-sm); color: var(--text-2); }
+.sch-seg { align-self: flex-start; }
+.sch-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s-3); }
+.sch-row > label { flex: 1 1 140px; }
+.sch-row input[type=date] { width: 100%; }
+.sch-form input[type=time] {
+  display: block; width: 100%; height: var(--h-md); margin-top: 6px; padding: 0 var(--s-2) 0 var(--s-3); border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm); background: var(--surface); color: var(--text); font: inherit; font-size: var(--fs-base); font-weight: 400; font-variant-numeric: tabular-nums;
+}
+.sch-form input[type=time]:focus { outline: none; border-color: var(--focus); box-shadow: var(--ring); }
+.sch-unit { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-weight: 400; }
+.sch-unit input { width: 76px; margin: 0; }
+.sch-days-wrap { flex: 1 1 100%; }
+.sch-lbl { display: block; margin-bottom: 6px; font-size: var(--fs-sm); font-weight: 600; }
+.sch-days { display: flex; flex-wrap: wrap; gap: 6px; }
+.sch-days .chip { min-width: 40px; justify-content: center; }
+.sch-next { margin: 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); font-size: var(--fs-sm); }
+.sch-next.is-bad { color: var(--err); border-color: var(--err-line); background: var(--err-bg); }
+.sch-warn { margin: 0; font-size: var(--fs-sm); color: var(--warn); }
+.sch-keep { margin: 0; line-height: 1.5; }

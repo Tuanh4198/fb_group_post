@@ -36,6 +36,7 @@ Mọi thao tác chạy **chậm, không đều nhịp như người thật** (xe
   13. [Tốc độ & an toàn](#13-tốc-độ--an-toàn)
   14. [Cài đặt AI](#14-cài-đặt-ai)
   15. [Sao lưu](#15-sao-lưu)
+  16. [Lịch chạy – lên lịch chạy tự động](#16-lịch-chạy--lên-lịch-chạy-tự-động)
 - [Thanh tiến trình ở đáy màn hình](#thanh-tiến-trình-ở-đáy-màn-hình)
 - [Cửa sổ chạy nền & nhóm tab](#cửa-sổ-chạy-nền--nhóm-tab)
 - [Lời khuyên chống spam (rất quan trọng)](#lời-khuyên-chống-spam-rất-quan-trọng)
@@ -403,7 +404,49 @@ Lỗi thường gặp: *Không kết nối được OmniRoute* (chưa chạy / s
 - **Xuất JSON** – lưu toàn bộ bài mẫu (kèm ảnh, biến thể AI), bài theo ngày, danh sách nhóm, cài đặt, nhịp chạy, lịch sử ra một file `tien-ich-fb-backup-<ngày giờ>.json`.
 - **Nhập JSON** – khôi phục (ví dụ trên máy mới). **Thay thế toàn bộ** dữ liệu hiện có, có hỏi xác nhận. Nhập được cả file sao lưu tạo bởi bản cũ (FB Group Poster). Hãy dừng lượt đang chạy trước khi nhập.
 - File sao lưu **không chứa API key OmniRoute** – sang máy mới cần nhập lại key (địa chỉ vẫn được giữ).
+- File sao lưu có cả **lịch chạy**. Khi nhập, mọi lịch về trạng thái **tắt** để không tự chạy bất ngờ – vào mục **Lịch chạy** bật lại lịch cần dùng.
 - Dòng **dung lượng** cho biết dữ liệu và ảnh đang chiếm bao nhiêu. Nút **Dọn dẹp** xoá ngay nhật ký cũ, ảnh không còn bài nào dùng và dữ liệu tạm của các lượt đã xong. **Không** xoá bài mẫu, danh sách nhóm, lịch sử gửi lời mời (để không gửi trùng) và cài đặt. Việc dọn dẹp này cũng tự chạy mỗi ngày khi không có lượt nào đang chạy.
+
+---
+
+## 16. Lịch chạy – lên lịch chạy tự động
+
+Thay vì bấm chạy ngay, bạn có thể **hẹn giờ** cho mọi việc chạy lâu: đăng bài, tìm nhóm (cả “Tìm & đề xuất” lẫn “Tìm & tham gia luôn”), tham gia nhóm đã chọn, kết bạn hàng loạt, tải lại / huỷ kết bạn ở Lọc bạn bè, tải nhóm đã tham gia, kiểm tra bài đã đăng, rời nhóm, huỷ yêu cầu tham gia, tải / huỷ / chấp nhận / xoá lời mời kết bạn, gom người bình luận. Cứ để máy và Chrome mở, tới giờ tiện ích tự chạy.
+
+### Hẹn giờ
+
+1. Ở từng mục, chuẩn bị như khi chạy ngay (chọn bài mẫu và nhóm, chọn người, chọn chế độ…).
+2. Bấm **nút đồng hồ** ngay bên phải nút bắt đầu (ví dụ cạnh “Bắt đầu đăng”). Với các hộp xác nhận (Bắt đầu kết bạn, Hủy kết bạn, Rời nhóm, Hủy lời mời…), bấm **Hẹn giờ** thay cho **Chạy ngay**.
+3. Chọn cách lặp:
+   - **Một lần** – một ngày giờ cụ thể.
+   - **Hằng ngày** – một giờ cố định, chọn các thứ trong tuần (ví dụ chỉ Thứ 2–6).
+   - **Lặp mỗi N giờ** – từ một mốc, cứ N giờ chạy một lần (1–24 giờ).
+4. Hộp hiện **lần chạy tới**. Nếu giờ đó nằm ngoài **giờ hoạt động** ở mục Tốc độ & an toàn, có dòng cảnh báo: tới giờ lượt sẽ chờ tới khi mở giờ rồi mới chạy.
+5. Bấm **Lưu lịch**.
+
+Lịch lưu **đúng thiết lập lúc bạn hẹn** (bài mẫu, nhóm, giới hạn số nhóm, số người, khoảng nghỉ, danh sách người được chọn…). Tới giờ, tiện ích bắt đầu y như bạn vừa bấm nút lúc đó: vẫn kiểm tra giới hạn mỗi ngày, giờ hoạt động, tạm nghỉ an toàn. Bài mẫu dùng **nội dung mới nhất** lúc chạy. “Bài theo ngày” lặp hằng ngày sẽ dùng bài của ngày chạy.
+
+> Nguồn nội dung **“AI viết mới”** cần bạn duyệt bài ngay trước khi đăng nên không hẹn giờ được – hãy chọn “Bài gốc (spintax)” hoặc “Biến thể đã lưu”.
+
+### Mục “Lịch chạy”
+
+- Thanh bên có mục **Lịch chạy**, kèm số lịch đang bật. Mỗi lịch hiện: loại việc, tên, quy tắc lặp, **lần chạy tới** và **kết quả lần trước** (đã bắt đầu / không chạy được vì sao / bỏ lỡ / bỏ qua vì đang bận).
+- **Công tắc** để bật/tắt, **Chạy ngay** (chạy luôn, lịch giữ nguyên), **Sửa** (đổi tên, giờ, cách lặp – thiết lập lượt chạy giữ nguyên), **Xoá**.
+- Tới giờ có **thông báo** của Windows cho biết lịch đã bắt đầu hay vì sao không chạy.
+
+### Tới giờ mà…
+
+- **Đang có lượt khác chạy hoặc tạm dừng** (mọi mục dùng chung một cửa sổ chạy nền nên chỉ chạy một việc một lúc): tiện ích chờ, thử lại mỗi phút, tối đa 2 giờ. Quá 2 giờ thì ghi “Bỏ qua vì đang bận” và chờ lần sau.
+- **Máy đang ngủ / Chrome đang đóng**: nếu máy thức lại trong vòng 60 phút sau giờ hẹn, lịch vẫn chạy một lần. Muộn hơn thì ghi “Bỏ lỡ” và chờ lần sau.
+- **Ngoài giờ hoạt động**: chờ tới giờ mở rồi mới chạy.
+- **Đã đủ giới hạn hôm nay** hoặc đang tạm nghỉ vì Facebook giới hạn: không chạy, ghi lý do.
+
+### Treo máy, treo Chrome
+
+- Khi có ít nhất một lịch đang bật, tiện ích **giữ cho máy không tự ngủ** (màn hình vẫn có thể tắt). Xoá hoặc tắt hết lịch thì máy ngủ bình thường lại.
+- Vẫn phải **để máy bật và Chrome đang chạy**. Gập nắp laptop, bấm Ngủ (Sleep) hay tắt máy thì lịch không chạy được.
+- **Muốn đóng hết cửa sổ Chrome mà lịch vẫn chạy** (Windows): mở Chrome › **Cài đặt** › **Hệ thống** (hoặc gõ `chrome://settings/system`), bật **“Tiếp tục chạy các ứng dụng nền khi đóng Google Chrome”** (tiếng Anh: *Continue running background apps when Google Chrome is closed*). Khi đó đóng cửa sổ, Chrome vẫn chạy ở **khay hệ thống** (biểu tượng Chrome ở góc dưới phải), tới giờ tiện ích tự mở cửa sổ chạy nền. Đừng chọn **Thoát** ở biểu tượng đó. Mục Lịch chạy có nút **Mở cài đặt Hệ thống**.
+- Với laptop: nên **cắm sạc**. Tiện ích đã giữ máy thức khi có lịch, nhưng **gập nắp** vẫn làm máy ngủ. Nếu muốn gập nắp mà máy vẫn chạy: Windows › **Control Panel › Power Options › Choose what closing the lid does** (Tùy chọn nguồn › chọn việc khi đóng nắp) › “When I close the lid – Plugged in” chọn **Do nothing** (Không làm gì). Không cần đổi “Screen and sleep” (Màn hình và chế độ ngủ) trong Cài đặt Windows.
 
 ---
 
@@ -489,15 +532,16 @@ bg-finder.js           Tìm / chấm điểm / tham gia nhóm
 bg-friends.js          Kết bạn hàng loạt (Sheet, hàng đợi, lịch tự chạy, ghi Sheet)
 bg-ffilter.js          Lọc bạn bè: tải bạn bè / tương tác, huỷ kết bạn
 bg-tools.js            Dọn nhóm, yêu cầu chờ duyệt, lời mời, ứng viên, theo dõi bài đã đăng
+bg-schedule.js         Lịch chạy: hẹn giờ cho mọi lượt chạy, báo thức, giữ máy thức, khôi phục sau khi khởi động lại
 content/selectors.js   ★ Selector & mẫu chữ nhận diện giao diện Facebook (sửa khi Facebook đổi giao diện)
 content/poster.js      Điền nội dung, ảnh, bấm Đăng trên trang nhóm (kể cả tab Thảo luận của nhóm Mua & bán)
 content/finder.js      Đọc trang tìm nhóm / Giới thiệu, bấm Tham gia
 content/friend.js      Bấm Thêm bạn bè ở đầu trang cá nhân
 content/ffilter.js     Gọi API nội bộ trong tab facebook.com
 content/tools.js       Thao tác cho Dọn nhóm / Lời mời / Ứng viên
-dashboard.html/.css/.js  Bảng điều khiển; *-ui.js: từng mục (finder, friends, ffilter, tools, pacing), ui-common.js: thanh đáy
+dashboard.html/.css/.js  Bảng điều khiển; *-ui.js: từng mục (finder, friends, ffilter, tools, pacing, schedule), ui-common.js: thanh đáy
 lib/                   Logic dùng chung: common (spintax, nhóm, CSV), ai (OmniRoute), pacing (nhịp chạy), finder, friends,
-                       ffilter, fbapi*, tools, cleanup, db (IndexedDB ảnh)
+                       ffilter, fbapi*, tools, cleanup, schedule (lịch chạy), db (IndexedDB ảnh)
 icons/                 Biểu tượng
 release.bat / release.ps1  Đóng gói & phát hành
 ```

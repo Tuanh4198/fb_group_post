@@ -475,6 +475,14 @@
     try { await send('FRIEND_START', { listId: r.l.id, count: r.cnt, gaps: r.gaps }); toast('Bắt đầu kết bạn: ' + r.cnt + ' người'); } catch (err) { toast(err.message, true); }
     }, 'Đang bắt đầu kết bạn…');
   });
+  // "Hẹn giờ" trong hộp bắt đầu: lưu đúng thiết lập lượt này thành lịch thay vì chạy ngay
+  $('#frGoSch').addEventListener('click', function () {
+    const r = goRefresh(); if (!r) return;
+    $('#frGoDlg').close();
+    if (!window.FBGPSched) { toast('Chưa nạp được mục Lịch chạy', true); return; }
+    window.FBGPSched.create({ label: 'Kết bạn ' + r.cnt + ' người – “' + (r.l.name || 'danh sách') + '”',
+      msg: { type: 'FRIEND_START', listId: r.l.id, count: r.cnt, gaps: r.gaps } });
+  });
   $('#frDry').addEventListener('click', function () {
     const __b = this;
     busy(__b, async function () {

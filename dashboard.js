@@ -1787,6 +1787,8 @@
 
   $('#cpStart').addEventListener('click', function () {
     const __b = this;
+    // bấm nút đồng hồ cạnh nút này (schedule-ui.js): chạy đúng các bước kiểm tra nhưng lưu thành lịch thay vì bắt đầu ngay
+    const sch = !!(window.FBGPSched && window.FBGPSched.take());
     busy(__b, async function () {
     // đọc cờ đồng bộ trước mọi await: chỉ đúng khi bấm từ nút "Duyệt tất cả & Bắt đầu đăng" / "Đăng tiếp"
     const approved = !!(S.reviewApproved || S.skipStartConfirm);
@@ -1801,7 +1803,11 @@
       toast(st.total && !st.remaining && S.settings.onlyRemaining ? 'Đã đăng hết danh sách ' + cycleWord() + ' – bấm “Bắt đầu lại chu kỳ” để đăng lại' : 'Chưa chọn nhóm nào', true);
       return;
     }
-    if (isRunActive()) { toast('Đang có chiến dịch chạy – hãy dừng trước', true); return; }
+    if (sch && S.settings.contentSource === 'ai') {
+      toast('Nguồn “AI viết mới” cần bạn duyệt bài ngay trước khi đăng nên không hẹn giờ được – hãy chọn “Bài gốc (spintax)” hoặc “Biến thể đã lưu”', true);
+      return;
+    }
+    if (isRunActive() && !sch) { toast('Đang có chiến dịch chạy – hãy dừng trước', true); return; }
     const n = Math.min(groups.length, S.settings.maxGroups);
     const tplSel = currentTpl();
     let extraCfg = {};
@@ -1839,6 +1845,20 @@
       sendGroups = queue.map(function (q) { return q.group; });
       const u = S.review.usage || {};
       extraCfg = { assigned: assigned, newPool: newPool, aiStats: { calls: u.calls || 0, tokens: u.totalTokens || 0, fallback: fails } };
+    }
+    if (sch) {
+      await save({ settings: S.settings });
+      const tplName = S.settings.postKind === 'daily' ? 'Bài theo ngày' : ((tplSel && tplSel.name) || 'bài mẫu');
+      window.FBGPSched.create({
+        label: 'Đăng “' + tplName + '” vào ' + n + ' nhóm',
+        msg: { type: 'START', config: {
+          templateId: S.settings.lastTemplateId, postKind: S.settings.postKind, dailyDate: S.dp.date, cycleMode: S.settings.cycleMode,
+          groups: sendGroups, delayMin: S.settings.delayMin, delayMax: S.settings.delayMax, mode: S.settings.mode,
+          shuffle: S.settings.shuffle, maxGroups: S.settings.maxGroups, contentSource: S.settings.contentSource,
+          listIds: (S.settings.selectedListIds || []).slice(0, 50)
+        } }
+      });
+      return;
     }
     const modeTxt = S.settings.mode === 'auto' ? 'TỰ ĐỘNG bấm Đăng' : 'BÁN TỰ ĐỘNG (bạn tự bấm Đăng)';
     if (!S.skipStartConfirm && !confirm('Bắt đầu đăng vào ' + n + ' nhóm, chế độ ' + modeTxt + ', ' + (PUI() ? PUI().postWaitText() : 'chờ ' + S.settings.delayMin + '–' + S.settings.delayMax + ' giây giữa các nhóm') +
@@ -2286,10 +2306,12 @@
         history: S.history,
         dailyPosts: S.dailyPosts,
         pacing: (await chrome.storage.local.get('pacing')).pacing || null,
+        schedules: (await chrome.storage.local.get('schedules')).schedules || [],   // v1.9.0 – nhập lại sẽ ở trạng thái tắt
         images: images
       };
       download('tien-ich-fb-backup-' + stamp() + '.json', JSON.stringify(data), 'application/json');
-      $('#bkInfo').textContent = 'Đã xuất ' + S.templates.length + ' bài mẫu, ' + images.length + ' ảnh, ' + S.groupLists.length + ' danh sách nhóm, ' + S.history.length + ' lượt lịch sử.';
+      $('#bkInfo').textContent = 'Đã xuất ' + S.templates.length + ' bài mẫu, ' + images.length + ' ảnh, ' + S.groupLists.length + ' danh sách nhóm, ' + S.history.length + ' lượt lịch sử' +
+        (data.schedules.length ? ', ' + data.schedules.length + ' lịch chạy' : '') + '.';
     } catch (err) { toast('Lỗi xuất: ' + err.message, true); }
     }, 'Đang xuất dữ liệu…');
   });
@@ -2358,11 +2380,14 @@
         upd.aiSettings = S.aiSettings;
       }
       await save(upd);
+      // lịch chạy: nhập qua service worker, mọi lịch về trạng thái TẮT để không tự chạy bất ngờ
+      let schN = 0;
+      if (Array.isArray(data.schedules)) { try { schN = await send('SCHED_IMPORT', { list: data.schedules }); } catch (e) { console.warn('[FBGP] nhập lịch', e); } }
       S.tplEdit = null; S.glEditId = null;
       closeTemplateEditor(); closeGroupList();
       await dpOpen(S.dp.date).catch(function () {});
       renderAll();
-      $('#bkInfo').textContent = 'Đã nhập thành công.';
+      $('#bkInfo').textContent = 'Đã nhập thành công.' + (schN ? ' ' + schN + ' lịch chạy đang tắt – bật lại ở mục “Lịch chạy”.' : '');
       toast('Đã nhập dữ liệu');
     } catch (err) { toast('Lỗi nhập: ' + err.message, true); }
     }, 'Đang nhập dữ liệu…');

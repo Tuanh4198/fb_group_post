@@ -422,7 +422,11 @@
   if ($('#hsTrackBtn')) $('#hsTrackBtn').addEventListener('click', function () { run('TL_TRACK', 'Đang kiểm tra bài đã đăng…'); });
 
   // ============================================================ bắt đầu lượt / xác nhận thao tác
+  const SCH_LABEL = { TL_LOAD_GROUPS: 'Tải lại nhóm đã tham gia', TL_REVIEW: 'Đánh giá hoạt động nhóm', TL_TRACK: 'Kiểm tra bài đã đăng',
+    TL_LEADS: 'Gom người bình luận', TL_LOAD_SENT: 'Tải lời mời đã gửi', TL_LOAD_INCOMING: 'Tải lời mời nhận được' };
   function run(type, msg, extra) {
+    // bấm nút đồng hồ cạnh nút (schedule-ui.js): lưu thành lịch thay vì chạy ngay
+    if (window.FBGPSched && window.FBGPSched.take()) return window.FBGPSched.create({ label: SCH_LABEL[type] || msg.replace(/…$/, ''), msg: Object.assign({ type: type }, extra || {}) });
     return withBusy(clicked(), async function () {
       try { await send(type, extra || {}); toast(msg); } catch (err) { toast(err.message, true); }
     }, msg.replace(/…$/, '') + '…');
@@ -458,6 +462,11 @@
       renderAll();
     } catch (err) { toast(err.message, true); }
   }
+  $('#tlGoSch').addEventListener('click', function () {
+    const g = V.go; if (!g || !window.FBGPSched) return;
+    $('#tlGoDlg').close();
+    window.FBGPSched.create({ label: ($('#tlGoTitle').textContent || '').replace(/\?$/, ''), msg: { type: 'TL_START', kind: g.kind, keys: g.keys.slice() } });
+  });
   $('#tlGoDry').addEventListener('click', function () { withBusy(this, function () { return startGo(true); }, 'Đang bắt đầu chạy thử…'); });
   $('#tlGoOk').addEventListener('click', function () { withBusy(this, function () { return startGo(false); }, 'Đang bắt đầu…'); });
   $$('[data-tl-close]').forEach(function (b) { b.addEventListener('click', function () { b.closest('dialog').close(); }); });
