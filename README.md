@@ -143,7 +143,7 @@ Cần [Cài đặt AI](#14-cài-đặt-ai) trước.
   1. Chọn **Giọng văn**, **Số bài mỗi lần gọi** (mặc định 10), **Yêu cầu thêm**. Tích **Dùng kho biến thể trước, thiếu thì AI tạo thêm** (bật sẵn) để tiết kiệm lượt gọi AI.
   2. Xem ước tính số lần gọi AI, rồi bấm **Tạo bài cho các nhóm**.
   3. Hộp **Duyệt bài AI cho từng nhóm** tự mở: mỗi nhóm một thẻ, sửa được, **Tạo lại** từng bài. Thẻ **Chưa đạt** (đỏ – thiếu thông tin quan trọng) nếu không sửa sẽ đăng **bài gốc**; thẻ **Lưu ý** (vàng – gần trùng / mất dấu) vẫn đăng. Đóng hộp rồi mở lại bằng **Xem & duyệt bài**.
-  4. Bấm **Duyệt tất cả & Bắt đầu đăng**. Khi đăng không gọi AI nữa.
+  4. Bấm **Duyệt tất cả & Bắt đầu đăng**, hoặc **Duyệt & Hẹn giờ** để chọn giờ đăng (xem mục Lịch chạy). Khi đăng không gọi AI nữa.
   - AI lỗi (chưa cài, hết hạn mức, mất mạng…) thì nhóm đó dùng bài gốc, ghi “AI lỗi → dùng bài gốc”.
 
 ### Bước 4 – Cách đăng
@@ -426,7 +426,7 @@ Thay vì bấm chạy ngay, bạn có thể **hẹn giờ** cho mọi việc ch�
 
 Lịch lưu **đúng thiết lập lúc bạn hẹn** (bài mẫu, nhóm, giới hạn số nhóm, số người, khoảng nghỉ, danh sách người được chọn…). Tới giờ, tiện ích bắt đầu y như bạn vừa bấm nút lúc đó: vẫn kiểm tra giới hạn mỗi ngày, giờ hoạt động, tạm nghỉ an toàn. Bài mẫu dùng **nội dung mới nhất** lúc chạy. “Bài theo ngày” lặp hằng ngày sẽ dùng bài của ngày chạy.
 
-> Nguồn nội dung **“AI viết mới”** cần bạn duyệt bài ngay trước khi đăng nên không hẹn giờ được – hãy chọn “Bài gốc (spintax)” hoặc “Biến thể đã lưu”.
+> Nguồn nội dung **“AI tạo theo số nhóm”**: bấm nút đồng hồ → hộp **Duyệt bài AI cho từng nhóm** mở ra (chưa tạo bài thì bấm **Tạo bài cho các nhóm** trước) → xem, sửa rồi bấm **Duyệt & Hẹn giờ** → chọn giờ. Tới giờ tiện ích đăng **đúng các bài bạn đã duyệt**, không gọi AI lại. Loại này chỉ hẹn được **Một lần** (lặp lại sẽ đăng lại y hệt các bài) – muốn đăng định kỳ, hãy chọn “Bài gốc (spintax)” hoặc “Biến thể đã lưu”.
 
 ### Mục “Lịch chạy”
 

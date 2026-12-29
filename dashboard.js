@@ -166,7 +166,8 @@
     $('#tplName').value = t ? t.name : '';
     $('#tplContent').value = t ? t.content : '';
     $('#tplPreview').classList.add('hidden');
-    S.aiCards = ((t && t.variants) || []).map(function (v) { return { text: v }; });
+    // biến thể cũ bị dồn thành 1 đoạn -> hiện lại có xuống dòng (lưu lại sẽ giữ bản đã sửa)
+    S.aiCards = ((t && t.variants) || []).map(function (v) { return { text: AI.restoreLines(v, AI.spintaxBase(t.content)) }; });
     $('#aiPanel').classList.toggle('hidden', !S.aiCards.length);
     $('#aiGenStatus').textContent = '';
     renderAiCards();
@@ -1503,7 +1504,7 @@
   }
   function poolFill(tpl, queue, rng) {
     if (!tpl || !S.settings.aiPoolFirst) return { rows: {}, missing: queue };
-    return AI.fillFromPool({ pool: tpl.variants || [], groups: queue, postLog: S.postLog, now: Date.now(), rng: rng });
+    return AI.fillFromPool({ pool: tpl.variants || [], base: tpl.content || '', groups: queue, postLog: S.postLog, now: Date.now(), rng: rng });
   }
 
   function renderAiCampaign() {
@@ -1578,7 +1579,19 @@
     renderReview(tpl, queue);
   }
   function reviewDlg() { return $('#cpReviewDlg'); }
-  function openReviewDlg() {
+  /** Chế độ hộp duyệt: sched = true (mở từ nút đồng hồ) -> nút chính là "Duyệt & Hẹn giờ"; false -> "Duyệt tất cả & Bắt đầu đăng". */
+  function setReviewMode(sched) {
+    S.reviewSched = !!sched;
+    const a = $('#cpApproveSched'); const b = $('#cpApproveStart');
+    a.classList.toggle('primary', S.reviewSched);
+    b.classList.toggle('primary', !S.reviewSched);
+    const foot = a.parentNode;
+    foot.appendChild(S.reviewSched ? b : a);   // nút chính luôn ở cuối (phải)
+    foot.appendChild(S.reviewSched ? a : b);
+  }
+  /** sched: true/false đổi chế độ; bỏ trống giữ chế độ đang có. */
+  function openReviewDlg(sched) {
+    setReviewMode(sched != null ? sched : S.reviewSched);
     const d = reviewDlg();
     if (d.open) return;
     d.showModal();
@@ -1745,13 +1758,31 @@
       renderReview(tpl, aiQueue());
     }
   });
-  $('#cpApproveStart').addEventListener('click', function () {
+  function reviewBusy() {
     if (S.review && S.review.groups.some(function (g) { return reviewRow(g).busy; })) {
       toast('Đang tạo lại bài – chờ xong rồi duyệt', true);
-      return;
+      return true;
     }
+    return false;
+  }
+  $('#cpApproveStart').addEventListener('click', function () {
+    if (reviewBusy()) return;
     S.reviewApproved = true;
     try { $('#cpStart').click(); } finally { S.reviewApproved = false; }
+  });
+  // Duyệt & Hẹn giờ: duyệt y như "Duyệt tất cả" (cùng kiểm tra, Chưa đạt -> bài gốc) rồi mở hộp hẹn giờ thay vì đăng ngay.
+  // Hẹn giờ được cả khi đang có lượt chạy (nút chính đang khoá) – giống nút đồng hồ.
+  $('#cpApproveSched').addEventListener('click', function () {
+    if (reviewBusy()) return;
+    const b = $('#cpStart');
+    if (window.FBGPUI && FBGPUI.isLoading(b)) return;
+    const wasDis = b.hasAttribute('disabled');
+    if (wasDis) b.removeAttribute('disabled');
+    S.reviewApproved = true; S.approveSched = true;
+    try { b.click(); } finally {
+      S.reviewApproved = false; S.approveSched = false;
+      if (wasDis) b.disabled = true;
+    }
   });
   ['#cpAiChunk', '#cpAiPool', '#cpAiExtra'].forEach(function (sel) {
     $(sel).addEventListener('change', function () { updateCampaignSummary(); save({ settings: S.settings }); });
@@ -1785,10 +1816,22 @@
     r.addEventListener('change', function () { updateCampaignSummary(); save({ settings: S.settings }); });
   });
 
+  /** Giữ bài AI mới (đã duyệt) vào kho biến thể của bài mẫu -> thêm khoá cần lưu vào toSave. */
+  function withNewPool(tplSel, newPool, toSave) {
+    if (!newPool || !tplSel) return toSave;
+    if (tplSel.daily) {
+      const d = S.dailyPosts[String(tplSel.id).replace(/^daily:/, '')] || S.dailyPosts[S.dp.date];
+      if (d) { d.variants = newPool; toSave.dailyPosts = S.dailyPosts; }
+    } else {
+      const t = S.templates.find(function (x) { return x.id === tplSel.id; }) || tplSel;
+      t.variants = newPool; renderTemplateList(); toSave.templates = S.templates;
+    }
+    return toSave;
+  }
   $('#cpStart').addEventListener('click', function () {
     const __b = this;
     // bấm nút đồng hồ cạnh nút này (schedule-ui.js): chạy đúng các bước kiểm tra nhưng lưu thành lịch thay vì bắt đầu ngay
-    const sch = !!(window.FBGPSched && window.FBGPSched.take());
+    const sch = !!(window.FBGPSched && window.FBGPSched.take()) || !!S.approveSched;
     busy(__b, async function () {
     // đọc cờ đồng bộ trước mọi await: chỉ đúng khi bấm từ nút "Duyệt tất cả & Bắt đầu đăng" / "Đăng tiếp"
     const approved = !!(S.reviewApproved || S.skipStartConfirm);
@@ -1803,10 +1846,6 @@
       toast(st.total && !st.remaining && S.settings.onlyRemaining ? 'Đã đăng hết danh sách ' + cycleWord() + ' – bấm “Bắt đầu lại chu kỳ” để đăng lại' : 'Chưa chọn nhóm nào', true);
       return;
     }
-    if (sch && S.settings.contentSource === 'ai') {
-      toast('Nguồn “AI viết mới” cần bạn duyệt bài ngay trước khi đăng nên không hẹn giờ được – hãy chọn “Bài gốc (spintax)” hoặc “Biến thể đã lưu”', true);
-      return;
-    }
     if (isRunActive() && !sch) { toast('Đang có chiến dịch chạy – hãy dừng trước', true); return; }
     const n = Math.min(groups.length, S.settings.maxGroups);
     const tplSel = currentTpl();
@@ -1819,11 +1858,13 @@
     if (S.settings.contentSource === 'ai') {
       const queue = aiQueue();
       if (!reviewValid(tplSel, queue)) {
-        toast('Hãy bấm “Tạo ' + queue.length + ' bài cho ' + queue.length + ' nhóm” và duyệt trước khi bắt đầu (danh sách nhóm/bài mẫu đã thay đổi?)', true);
+        // nhớ ý định hẹn giờ: tạo xong hộp duyệt tự mở ở chế độ "Duyệt & Hẹn giờ"
+        S.reviewSched = sch;
+        toast('Hãy bấm “Tạo ' + queue.length + ' bài cho ' + queue.length + ' nhóm” và duyệt trước khi ' + (sch ? 'hẹn giờ' : 'bắt đầu') + ' (danh sách nhóm/bài mẫu đã thay đổi?)', true);
         return;
       }
-      // chưa duyệt trong hộp duyệt -> mở hộp, chỉ đăng khi bấm "Duyệt tất cả & Bắt đầu đăng"
-      if (!approved) { renderAiCampaign(); openReviewDlg(); return; }
+      // chưa duyệt trong hộp duyệt -> mở hộp; nút đồng hồ -> hộp ở chế độ "Duyệt & Hẹn giờ"
+      if (!approved) { renderAiCampaign(); openReviewDlg(sch); return; }
       const assigned = {};
       let fails = 0;
       const fresh = [];
@@ -1849,28 +1890,41 @@
     if (sch) {
       await save({ settings: S.settings });
       const tplName = S.settings.postKind === 'daily' ? 'Bài theo ngày' : ((tplSel && tplSel.name) || 'bài mẫu');
-      window.FBGPSched.create({
-        label: 'Đăng “' + tplName + '” vào ' + n + ' nhóm',
-        msg: { type: 'START', config: {
-          templateId: S.settings.lastTemplateId, postKind: S.settings.postKind, dailyDate: S.dp.date, cycleMode: S.settings.cycleMode,
-          groups: sendGroups, delayMin: S.settings.delayMin, delayMax: S.settings.delayMax, mode: S.settings.mode,
-          shuffle: S.settings.shuffle, maxGroups: S.settings.maxGroups, contentSource: S.settings.contentSource,
-          listIds: (S.settings.selectedListIds || []).slice(0, 50)
-        } }
+      const isAi = S.settings.contentSource === 'ai';
+      const config = {
+        templateId: S.settings.lastTemplateId, postKind: S.settings.postKind, dailyDate: S.dp.date, cycleMode: S.settings.cycleMode,
+        groups: sendGroups, delayMin: S.settings.delayMin, delayMax: S.settings.delayMax, mode: S.settings.mode,
+        shuffle: S.settings.shuffle, maxGroups: S.settings.maxGroups, contentSource: S.settings.contentSource,
+        listIds: (S.settings.selectedListIds || []).slice(0, 50)
+      };
+      // bài AI: lịch chụp lại đúng các bài đã duyệt (cùng đường "assigned" như khi đăng ngay) -> tới giờ không gọi AI lại
+      if (isAi) { config.assigned = extraCfg.assigned; config.aiStats = extraCfg.aiStats; }
+      const review = S.review;
+      if (isAi) closeReviewDlg();
+      const done = window.FBGPSched.create({
+        label: 'Đăng “' + tplName + '” vào ' + n + ' nhóm' + (isAi ? ' (bài AI đã duyệt)' : ''),
+        msg: { type: 'START', config: config },
+        onceOnly: isAi
       });
+      if (isAi && done && done.then) {
+        done.then(async function (saved) {
+          if (!saved) {
+            // huỷ hộp hẹn giờ -> quay lại hộp duyệt (bài vẫn giữ nguyên)
+            if (S.review === review && reviewValid(currentTpl(), aiQueue())) openReviewDlg(true);
+            return;
+          }
+          if (S.review === review) S.review = null;
+          await save(withNewPool(tplSel, extraCfg.newPool, {}));
+          renderAiCampaign();
+        }).catch(function (err) { toast(err.message, true); });
+      }
       return;
     }
     const modeTxt = S.settings.mode === 'auto' ? 'TỰ ĐỘNG bấm Đăng' : 'BÁN TỰ ĐỘNG (bạn tự bấm Đăng)';
     if (!S.skipStartConfirm && !confirm('Bắt đầu đăng vào ' + n + ' nhóm, chế độ ' + modeTxt + ', ' + (PUI() ? PUI().postWaitText() : 'chờ ' + S.settings.delayMin + '–' + S.settings.delayMax + ' giây giữa các nhóm') +
       '?\n\nExtension sẽ mở 1 CỬA SỔ Facebook riêng (không chiếm màn hình) – bạn vẫn dùng Chrome bình thường. ' +
       'Đừng đóng hoặc thu nhỏ cửa sổ đó, đừng đăng xuất Facebook và đừng để máy ngủ trong lúc chạy.')) return;
-    const toSave = { settings: S.settings };
-    if (extraCfg.newPool && tplSel) {
-      if (tplSel.daily) {
-        const d = S.dailyPosts[S.dp.date];
-        if (d) { d.variants = extraCfg.newPool; toSave.dailyPosts = S.dailyPosts; }
-      } else { tplSel.variants = extraCfg.newPool; renderTemplateList(); toSave.templates = S.templates; }
-    }
+    const toSave = withNewPool(tplSel, extraCfg.newPool, { settings: S.settings });
     // chặn bấm lần hai: đặt cờ đồng bộ trước mọi await
     S.starting = true;
     $('#cpStart').disabled = true;

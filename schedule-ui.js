@@ -139,18 +139,23 @@
     $('#schTitle').textContent = D.edit ? 'Sửa lịch chạy' : 'Hẹn giờ chạy';
     $('#schWhat').innerHTML = '<span class="sch-ico" aria-hidden="true">' + esc(ti.icon) + '</span><span>' + esc(ti.name) + (D.edit ? ' – thiết lập lượt chạy giữ nguyên như lúc hẹn' : ' – dùng đúng thiết lập bạn vừa chọn') + '</span>';
     $('#schLabel').value = src.label || ti.name;
-    const onceOnly = !!(D.job && D.job.onceOnly);
+    // bài AI đã duyệt: chỉ "Một lần" (lặp lại sẽ đăng lại đúng các bài đó) – cả khi tạo lẫn khi sửa
+    const onceOnly = !!(D.job && D.job.onceOnly) || SC.onceOnly(src.msg);
     $$('[data-sch-type]', dlg()).forEach(function (b) { b.classList.toggle('hidden', onceOnly && b.dataset.schType !== 'once'); });
+    const hint = $('#schOnceHint'); if (hint) hint.classList.toggle('hidden', !onceOnly);
     fill(D.edit ? D.edit.when : null);
+    if (onceOnly && D.type !== 'once') setType('once');
     const d = dlg();
     if (d.showModal) d.showModal(); else d.setAttribute('open', '');
     loadPacing().then(preview);
     return new Promise(function (res) { D.resolve = res; });
   }
   function closeDlg(v) {
+    // lấy resolve TRƯỚC khi đóng: sự kiện "close" (có thể chạy ngay) không được trả false thay cho kết quả thật
+    const r = D.resolve; D.resolve = null;
     const d = dlg();
     if (d.open && d.close) d.close(); else d.removeAttribute('open');
-    if (D.resolve) { const r = D.resolve; D.resolve = null; r(v); }
+    if (r) r(v);
   }
   function bindDlg() {
     const d = dlg(); if (!d) return;

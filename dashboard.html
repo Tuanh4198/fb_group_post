@@ -1340,6 +1340,7 @@
     <div id="cpReview" class="modal-body rv-grid"></div>
     <footer class="modal-foot">
       <button type="button" class="btn ghost" data-rv-close>Đóng</button>
+      <button type="button" id="cpApproveSched" class="btn" title="Duyệt các bài như trên rồi chọn giờ đăng"><svg class="i" aria-hidden="true"><use href="#i-clock"/></svg>Duyệt &amp; Hẹn giờ</button>
       <button type="button" id="cpApproveStart" class="btn primary"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Duyệt tất cả &amp; Bắt đầu đăng</button>
     </footer>
   </dialog>
@@ -1497,6 +1498,7 @@
         <button type="button" class="seg-btn" data-sch-type="daily">Hằng ngày</button>
         <button type="button" class="seg-btn" data-sch-type="interval">Lặp mỗi N giờ</button>
       </div>
+      <p id="schOnceHint" class="muted small hidden">Bài AI đã duyệt chỉ hẹn được một lần – lặp lại sẽ đăng lại đúng các bài đó. Muốn đăng định kỳ, hãy chọn nguồn “Bài gốc (spintax)” hoặc “Biến thể đã lưu”.</p>
       <div class="sch-row" data-sch-for="once interval">
         <label><span data-sch-for="once">Ngày</span><span data-sch-for="interval">Bắt đầu ngày</span> <input type="date" id="schDate"></label>
         <label>Giờ <input type="time" id="schTime"></label>

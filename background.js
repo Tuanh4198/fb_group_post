@@ -641,7 +641,8 @@ function contentFor(s, idx) {
   const item = s.items[idx];
   if (cfg.contentSource === 'variants' && cfg.variants && cfg.variants.length) {
     const vi = (item.variantIdx != null ? item.variantIdx : 0) % cfg.variants.length;
-    return { text: C.resolveSpintax(cfg.variants[vi]), source: 'Biến thể #' + (vi + 1), note: '' };
+    // biến thể cũ bị dồn thành 1 đoạn -> dựng lại xuống dòng theo bài gốc
+    return { text: AI.restoreLines(C.resolveSpintax(cfg.variants[vi]), AI.spintaxBase(cfg.content)), source: 'Biến thể #' + (vi + 1), note: '' };
   }
   if (cfg.contentSource === 'ai') {
     if (item.preText) return { text: C.resolveSpintax(item.preText), source: item.preSource || 'AI tạo mới', note: item.preNote || '' };
